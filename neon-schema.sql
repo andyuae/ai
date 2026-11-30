@@ -50,6 +50,11 @@ create table if not exists public.conversations (
   updated_at timestamptz not null default now()
 );
 
+/* 回收站不需要新列：status = 'trashed' 即「已删除」，
+   删除时间记在 updated_at 上（恢复时改回 'completed'）。
+   好处：不新增列，Data API 的 schema 缓存不用刷新，改完立刻生效。 */
+create index if not exists idx_conv_status on public.conversations(user_id, status);
+
 create table if not exists public.messages (
   id bigint generated always as identity primary key,
   conversation_id bigint not null references public.conversations(id) on delete cascade,
@@ -260,6 +265,13 @@ end $$;
 revoke all on function public.ensure_my_profile() from public;
 grant execute on function public.ensure_my_profile() to authenticated;
 
+/* ---------- 7.1 回收站 ----------
+   会话删除 = status 改成 'trashed'，updated_at 记删除时间；30 天内可恢复。
+   过期清理由前端在进站 / 打开回收站时执行：
+     DELETE FROM conversations WHERE status = 'trashed' AND updated_at < now() - interval '30 days'
+   （RLS 保证只删得到自己的行；messages 靠外键 on delete cascade 一起清掉。）
+   不写成 SQL 函数，是为了避免 Data API 的 schema 缓存要手动刷新。 */
+
 /* ---------- 8. 授权（Data API 用 authenticated / anonymous 角色） ---------- */
 grant usage on schema public to authenticated, anonymous;
 grant select, insert, update, delete on all tables in schema public to authenticated;
@@ -277,4 +289,5 @@ select
   (select count(*) from information_schema.tables where table_schema = 'public') as public_tables,
   (select count(*) from pg_policies where schemaname = 'public') as policies,
   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname in ('is_admin','get_shared_insight','touch_updated_at','handle_new_auth_user')) as functions;
+     where n.nspname = 'public'
+       and p.proname in ('is_admin','get_shared_insight','touch_updated_at','ensure_my_profile')) as functions;

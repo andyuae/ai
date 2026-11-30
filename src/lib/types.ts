@@ -8,7 +8,9 @@ export interface Conversation {
   title: string
   mode: string
   participants: { provider: string; model: string }[]
+  /** active / completed / stopped / trashed；trashed = 已进回收站 */
   status: string
+  /** 最后活动时间；进回收站后它就是「删除时间」，回收站保留期也按它算 */
   updated_at: string
 }
 

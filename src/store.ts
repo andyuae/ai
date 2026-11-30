@@ -7,7 +7,12 @@ import { serializeAtts, parseAtts, processFile, ATT_COUNT_MAX } from './lib/atts
 import { siteUrl } from './lib/url'
 import { buildMessages, callAI, testProviderModel, friendlyTestError, fetchModels, pickVisionModel, describeImages, isSafetyBlock, buildInsightMessages, parseInsightJson, buildMinuteMessages, parseMinuteJson, detectReplyLang } from './lib/ai'
 
-type View = 'chat' | 'settings' | 'insights'
+type View = 'chat' | 'settings' | 'insights' | 'trash'
+
+/** 回收站保留天数：删除后 30 天内可恢复，超期自动彻底删除 */
+export const TRASH_KEEP_DAYS = 30
+/** 回收站里会话的 status 值（聊天页会话栏按它过滤掉；删除时间记在 updated_at 上） */
+const TRASHED = 'trashed'
 
 const state = reactive({
   view: 'chat' as View,
@@ -22,6 +27,10 @@ const state = reactive({
   conversations: [] as Conversation[],
   currentConvId: null as number | null,
   currentMessages: [] as DbMessage[],
+  /* 回收站：已删除但还没彻底删掉的会话（30 天保留期） */
+  trash: [] as Conversation[],
+  trashBusy: false,
+  trashError: '',
   liveCols: [] as LiveCol[],          // 进行中的 AI 回答分块
   discussing: false,
   stopFlag: false,
@@ -182,9 +191,38 @@ async function upsertProvider(provider: string, patch: Record<string, unknown>) 
 }
 
 async function loadConversations() {
-  const { data, error } = await sb.from('conversations').select('*').order('updated_at', { ascending: false })
+  /* 只取正常会话：status='trashed' 的都在回收站里，不占聊天页的会话栏 */
+  const { data, error } = await sb.from('conversations').select('*')
+    .neq('status', TRASHED)
+    .order('updated_at', { ascending: false })
   if (error) dbErr('读取会话列表', error)
   state.conversations = data as any
+}
+
+/* 过期清理：把回收站里放满 30 天的会话真删（消息靠外键级联一起清）。
+   每次进站 / 打开回收站时跑一遍，失败不打扰用户。 */
+async function purgeExpiredTrash() {
+  const cutoff = new Date(Date.now() - TRASH_KEEP_DAYS * 86400000).toISOString()
+  try {
+    await sb.from('conversations').delete().eq('status', TRASHED).lt('updated_at', cutoff)
+  } catch { /* 忽略：不影响使用 */ }
+}
+
+async function loadTrash() {
+  state.trashBusy = true
+  state.trashError = ''
+  try {
+    await purgeExpiredTrash()
+    const { data, error } = await sb.from('conversations').select('*')
+      .eq('status', TRASHED)
+      .order('updated_at', { ascending: false })
+    if (error) dbErr('读取回收站', error)
+    state.trash = (data || []) as any
+  } catch (e: any) {
+    state.trashError = e?.message || String(e)
+  } finally {
+    state.trashBusy = false
+  }
 }
 
 /* 读当前账号在 public.users 里的档案：角色决定能做什么，用户名用于界面显示。
@@ -206,7 +244,8 @@ async function enterApp(u: any) {
   state.user = u
   await loadMyProfile()
   await loadSettings()
-  await Promise.all([loadConfigs(), loadConversations()])
+  await Promise.all([loadConfigs(), purgeExpiredTrash()])
+  await loadConversations()
   state.view = 'chat'
 }
 
@@ -873,20 +912,56 @@ async function openConversation(id: number) {
   state.chatTitle = conv ? conv.title : '对话'
 }
 
+/* 删除 = 移入回收站（软删除）：会话和消息都还在库里，30 天内能恢复。
+   标记方式：status='trashed'，删除时间记在 updated_at 上。
+   真正的删除只有两种：回收站里点「彻底删除」，或放满 30 天被自动清掉。 */
 async function deleteConversation(id: number) {
   if (state.discussing && id === state.currentConvId) { ElMessage.warning('当前回答进行中，请先点击"停止"'); return }
   try {
-    await ElMessageBox.confirm('删除后无法恢复，确定删除这个会话吗？', '删除会话', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
+    await ElMessageBox.confirm(
+      `会话会先移到回收站，${TRASH_KEEP_DAYS} 天内随时可以恢复；超过 ${TRASH_KEEP_DAYS} 天才会自动彻底删除。`,
+      '删除会话',
+      { type: 'warning', confirmButtonText: '移到回收站', cancelButtonText: '取消' }
+    )
   } catch { return }
-  const { error } = await sb.from('conversations').delete().eq('id', id)
+  const { error } = await sb.from('conversations')
+    .update({ status: TRASHED, updated_at: new Date().toISOString() })
+    .eq('id', id)
   if (error) { ElMessage.error('删除失败：' + error.message); return }
   if (id === state.currentConvId) { state.currentConvId = null; state.currentMessages = []; state.chatTitle = '新对话'; resetSecretary() }
   await loadConversations()
+  ElMessage.success(`已移到回收站，${TRASH_KEEP_DAYS} 天内可恢复`)
 }
 
 async function deleteCurrent() {
   if (state.currentConvId == null) { ElMessage.warning('当前没有已保存的会话'); return }
   await deleteConversation(state.currentConvId)
+}
+
+/* 回收站 → 恢复：把 status 改回已完成，会话回到聊天页（updated_at 一并刷新，排在最前） */
+async function restoreConversation(id: number) {
+  const { error } = await sb.from('conversations')
+    .update({ status: 'completed', updated_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) { ElMessage.error('恢复失败：' + error.message); return }
+  state.trash = state.trash.filter(c => c.id !== id)
+  await loadConversations()
+  ElMessage.success('已恢复，会话回到聊天页最前面')
+}
+
+/* 回收站 → 彻底删除：连消息一起从库里删掉，无法恢复 */
+async function purgeConversation(c: Conversation) {
+  try {
+    await ElMessageBox.confirm(
+      `「${c.title}」的全部消息会从数据库里彻底删除，删除后无法恢复、也找不回来。确定彻底删除？`,
+      '彻底删除会话',
+      { type: 'warning', confirmButtonText: '彻底删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger' }
+    )
+  } catch { return }
+  const { error } = await sb.from('conversations').delete().eq('id', c.id)
+  if (error) { ElMessage.error('彻底删除失败：' + error.message); return }
+  state.trash = state.trash.filter(x => x.id !== c.id)
+  ElMessage.success('已彻底删除')
 }
 
 function exportCurrent() {
@@ -1120,6 +1195,7 @@ export const store = {
   saveProviderKey, saveBaseUrl, testProvider, fetchModelList, toggleProvider, setSelModels, loadUsage,
   testAllProviders,
   loadConversations, openConversation, deleteConversation, deleteCurrent, newDraft, exportCurrent,
+  loadTrash, restoreConversation, purgeConversation,
   send, stopAnswer, retryOne, addFiles, removeAttachment, editResend,
   loadInsights, openInsightEditor, closeInsightEditor, draftInsight, saveInsight, deleteInsight,
   shareInsight, unshareInsight, loadSharedInsight,

@@ -455,6 +455,23 @@ input, textarea, select, button, optgroup {
   padding: 1px 4px; font-size: 11px;
 }
 
+/* ===== 回收站 ===== */
+.trash-table th, .trash-table td { text-align: left }
+.trash-table .tt-title {
+  font-weight: 500; max-width: 460px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.trash-table .tt-time { color: #5a6470; white-space: nowrap }
+.trash-table .tt-days { color: var(--muted); white-space: nowrap }
+.trash-table .tt-days.note { color: #9a6b12 }
+.trash-table .tt-days.warn { color: #c45656; font-weight: 600 }
+.trash-table .tt-act { text-align: right; width: 1%; white-space: nowrap }
+.trash-empty { padding: 34px 0 26px; text-align: center }
+.trash-empty-icon { font-size: 30px; line-height: 1; opacity: .5 }
+.trash-empty-title { font-size: 14px; font-weight: 600; margin: 10px 0 4px; color: #3a4654 }
+.trash-empty .small { font-size: 12px }
+.trash-foot { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: right }
+
 /* 移动端 */
 @media (max-width: 720px) {
   .bubble-wrap { max-width: 88% }

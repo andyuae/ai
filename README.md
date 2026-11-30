@@ -1,6 +1,6 @@
 # AI 群聊
 
-一条消息（可带图片 / PDF / Word / 文本附件），同时发给多个 AI（ChatGPT / Gemini / DeepSeek / Kimi / Anthropic），各自独立作答、五栏并排展示。每个 AI 固定自己的"跑道"，支持放大单栏细读、复制、编辑重发、自动联网搜索。
+一条消息（可带图片 / PDF / Word / 文本附件），同时发给多个 AI（ChatGPT / Gemini / DeepSeek / Kimi / Anthropic），各自独立作答、五栏并排展示。每个 AI 固定自己的"跑道"，支持放大单栏细读、复制、编辑重发、自动联网搜索。删掉的会话先进回收站：30 天内可恢复，也可以当场彻底删除。
 
 **线上地址**：https://andyuae.github.io/ai/
 
@@ -42,6 +42,16 @@ npm run build   # 构建输出到 dist/；push 到 main 后由 Actions 自动构
 | `is_admin()` | 权限只认 `public.users.role = 'admin'`，代码里不写死任何邮箱 |
 | `ensure_my_profile()` | 登录后自动补建档案（Neon 的 auth 表是托管表，挂不了触发器） |
 | `get_shared_insight(tok)` | 分享页按 token 取一条结论卡，匿名可调用 |
+
+### 回收站（软删除）
+
+- 删除会话 = 把 `conversations.status` 改成 `trashed`，`updated_at` 记下删除时间；消息一条都不动，所以「恢复」是即时的。
+- 聊天页的会话栏只取 `status <> 'trashed'` 的会话，回收站页面只取 `status = 'trashed'` 的会话。
+- 「彻底删除」= 真删会话行，`messages` 靠外键 `on delete cascade` 一起清掉，数据库里不再留痕。
+- 满 30 天的自动清理：前端每次进站、每次打开回收站都会执行
+  `DELETE ... WHERE status='trashed' AND updated_at < now() - interval '30 days'`（RLS 保证只删自己的行）。
+- 特意**不新增列、不新增 SQL 函数**：Neon Data API 会缓存表结构，新增列/函数要手动刷新缓存才生效，
+  用现有列（`status` + `updated_at`）就完全绕开了这个问题。
 
 Rollback：`legacy/supabase/` 里是迁移前的 Supabase 脚本，仅作历史参考，Neon 上不要执行。
 

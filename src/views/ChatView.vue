@@ -86,6 +86,7 @@ function onMenu(cmd: string) {
   if (cmd === 'export') store.exportCurrent()
   else if (cmd === 'delete') store.deleteCurrent()
   else if (cmd === 'settings') store.setView('settings')
+  else if (cmd === 'trash') { store.setView('trash'); store.loadTrash() }
   else if (cmd === 'logout') store.logout()
 }
 
@@ -151,6 +152,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item command="settings">设置</el-dropdown-item>
+              <el-dropdown-item command="trash">回收站</el-dropdown-item>
               <el-dropdown-item command="export" divided>导出当前对话</el-dropdown-item>
               <el-dropdown-item command="delete">删除当前对话</el-dropdown-item>
               <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>

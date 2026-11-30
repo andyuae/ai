@@ -6,6 +6,7 @@ import LoginView from './views/LoginView.vue'
 import ChatView from './views/ChatView.vue'
 import SettingsView from './views/SettingsView.vue'
 import InsightsView from './views/InsightsView.vue'
+import TrashView from './views/TrashView.vue'
 import ShareView from './views/ShareView.vue'
 import InsightEditor from './components/InsightEditor.vue'
 
@@ -37,6 +38,7 @@ onMounted(async () => {
   <LoginView v-else-if="!store.state.user" />
   <InsightsView v-else-if="store.state.view === 'insights'" />
   <SettingsView v-else-if="store.state.view === 'settings'" />
+  <TrashView v-else-if="store.state.view === 'trash'" />
   <ChatView v-else />
   <InsightEditor v-if="store.state.user && !shareToken" />
 </template>

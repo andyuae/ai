@@ -27,7 +27,8 @@
 | 多模态 | 图片直接传（支持视觉的模型）；Word/Excel/PPT/PDF 在浏览器里解析成文字再发 |
 | 弱模型兜底 | 本身不能看图的模型（如 DeepSeek），自动借别家的眼睛把图片转述成文字再作答，列头标注「图片由 XX 转述」 |
 | 语言跟随 | 中文问中文答、英文问英文答，逐轮跟随 |
-| 对话管理 | 会话列表、删除、导出 .txt、编辑重发、单列重试、停止生成 |
+| 对话管理 | 会话列表、删除（进回收站）、导出 .txt、编辑重发、单列重试、停止生成 |
+| 回收站 | 删除的会话先进回收站（菜单：设置 → 回收站）：`status='trashed'` + `updated_at` 记删除时间，不新增列（避免 Data API 表结构缓存要手动刷新）；列出会话名、删除时间、还剩几天自动清理，可「恢复」或「彻底删除」；满 30 天自动彻底删除，连消息一起清 |
 | 联网搜索 | 每次提问先查一次实时资料注入上下文（失败不影响回答） |
 | 用量统计 | 按「模型 × 日期」统计 token 与预估费用 |
 | 账号 | 邮箱 + 密码登录，**不开放自助注册**，账号由超管在「设置 → 用户管理」开通，数据按用户隔离（RLS） |
@@ -131,10 +132,12 @@ create table if not exists public.conversations (
   mode text not null default 'solo',
   participants jsonb not null default '[]'::jsonb,   -- [{provider, model}]
   rounds int not null default 0,
-  status text not null default 'active',             -- active / completed / stopped
+  status text not null default 'active',             -- active / completed / stopped / trashed（回收站）
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now()      -- 进回收站后即为「删除时间」
 );
+
+create index if not exists idx_conv_status on public.conversations(user_id, status);
 
 -- 3) 消息（一条用户消息 + N 条各 AI 的回答同属一个 conversation）
 create table if not exists public.messages (
@@ -648,9 +651,9 @@ html = html.replace(/<a\s/gi, '<a target="_blank" rel="noopener noreferrer" ')
 
 > 你是一名资深前端工程师。请用 **Vue 3 + TypeScript + Vite + Element Plus** 从零实现一个「多 AI 并行对话」网站，不使用任何自建后端。以下是完整需求，请直接产出可运行的代码，不要只给思路。
 >
-> **一、产品**：一条消息同时发给 5 家 AI（ChatGPT / Gemini / DeepSeek / Kimi / Anthropic），五列并排各自流式作答。支持带图片和 Word/Excel/PPT/PDF 附件；支持多轮追问、会话列表、删除、导出 txt、编辑重发、单列重试、停止生成、按提问语言作答、每次提问先联网搜索再回答。
+> **一、产品**：一条消息同时发给 5 家 AI（ChatGPT / Gemini / DeepSeek / Kimi / Anthropic），五列并排各自流式作答。支持带图片和 Word/Excel/PPT/PDF 附件；支持多轮追问、会话列表、删除（先进回收站，30 天内可恢复或彻底删除）、导出 txt、编辑重发、单列重试、停止生成、按提问语言作答、每次提问先联网搜索再回答。
 >
-> **二、技术栈（不得替换）**：Vue 3.5 `<script setup>` + TS + Vite 6；Element Plus（zh-cn）；状态用单个 `reactive` store，**不引 Pinia**；**不用 vue-router**，用 `state.view: 'chat'|'settings'` 切换；Markdown 用 `marked`（GFM，breaks:true）+ `DOMPurify`；数据与认证用 `@neon/neon-js`（Supabase 兼容层，查询写法与 supabase-js 基本一致）；构建 `base: './'`、`outDir: 'dist'`，GitHub Actions 上传 artifact 部署到 Pages。
+> **二、技术栈（不得替换）**：Vue 3.5 `<script setup>` + TS + Vite 6；Element Plus（zh-cn）；状态用单个 `reactive` store，**不引 Pinia**；**不用 vue-router**，用 `state.view: 'chat'|'settings'|'insights'|'trash'` 切换；Markdown 用 `marked`（GFM，breaks:true）+ `DOMPurify`；数据与认证用 `@neon/neon-js`（Supabase 兼容层，查询写法与 supabase-js 基本一致）；构建 `base: './'`、`outDir: 'dist'`，GitHub Actions 上传 artifact 部署到 Pages。
 >
 > **三、数据库（Neon Postgres，7 张表，全部开 RLS）**：`users(id uuid pk, username, email, role)`、`provider_configs(user_id, provider, enabled, api_key, unique(user_id,provider))`、`conversations(user_id, title, participants jsonb, status, updated_at)`、`messages(conversation_id, sender, provider, model, content, tokens, status)`、`settings(user_id pk, data jsonb)`、`usage_logs(user_id, provider, model, prompt_tokens, completion_tokens, cost_estimate)`、`insights(...)`。`user_id` 全部 `default auth.uid()` 并外键指向 `users(id)`；messages 的 RLS 通过所属 conversation 的 user_id 判断。请一并输出可直接执行的建表 + RLS 策略 SQL（参考 `neon-schema.sql`）。
 >
@@ -671,7 +674,7 @@ html = html.replace(/<a\s/gi, '<a target="_blank" rel="noopener noreferrer" ')
 >
 > **七、渲染**：AI 回答按 Markdown 渲染（表格/标题/列表/代码/链接）。必须 DOMPurify 净化，外链加 `target="_blank" rel="noopener"`。要额外处理两件事：① 中文全角标点导致 `**“xx”**`、`** xx **` 不生效，渲染前把成对星号转成 `<strong>`，代码块/行内代码里的星号不动；② 五列并排时列宽仅 300px，用容器查询在 <520px 时把表格每行转成"行首作标题 + 其余单元格『表头：值』"的卡片，放大查看时仍为正常表格。
 >
-> **八、界面**：左侧会话栏（品牌菜单：导出/删除/设置/退出、＋新开对话、会话标签含时间与删除）；消息区用户气泡右对齐、五列卡片并排（`grid-auto-flow:column`，<820px 两列、<560px 单列），列头有色点/名称/模型/放大按钮，列脚有复制与失败重试；输入区支持 Enter 发送、Shift+Enter 换行、＋附件、附件预览可删、拖拽上传；回答期间所有 AI 在自己的 liveCols 里流式更新，**全部结束后才写入历史**（避免反复重排）；点停止用 AbortController 中止全部。
+> **八、界面**：左侧会话栏（品牌菜单：设置/回收站/导出/删除/退出、＋新开对话、会话标签含时间与删除）；消息区用户气泡右对齐、五列卡片并排（`grid-auto-flow:column`，<820px 两列、<560px 单列），列头有色点/名称/模型/放大按钮，列脚有复制与失败重试；输入区支持 Enter 发送、Shift+Enter 换行、＋附件、附件预览可删、拖拽上传；回答期间所有 AI 在自己的 liveCols 里流式更新，**全部结束后才写入历史**（避免反复重排）；点停止用 AbortController 中止全部。
 >
 > **九、设置页**：每家密钥（不回显）、启用开关、接口地址可改、拉取模型列表（GET /models）、勾选使用的模型（第一个即发送用）、单家测试与一键测试全部（错误翻译成人话）、按月用量统计矩阵、用户管理（建号 / 重置密码 / 删除，仅超管）。配置存 `settings.data` jsonb。
 >
