@@ -1,23 +1,27 @@
-/** 全局配置：Supabase 公开钥匙 + AI 服务商信息
+/** 全局配置：Neon（Auth + Data API）地址 + AI 服务商信息
  *
  *  取值优先级（从高到低）：
  *    1. window.__APP_CONFIG__ —— 站点根目录 config.js 提供，运行时覆盖，换库不用重新构建
- *    2. import.meta.env.VITE_SUPABASE_URL / VITE_SUPABASE_KEY —— 构建期注入（CI 用 Repository Variables）
+ *    2. import.meta.env.VITE_NEON_AUTH_URL / VITE_NEON_DATA_API_URL —— 构建期注入
  *    3. 下面这组内置默认值 —— 兜底，保证任何情况下页面都能启动
+ *
+ *  这两个地址都是公开信息（不含任何密钥），随手可见是正常的：
+ *   · Auth 地址负责登录，凭据是用户自己的邮箱+密码
+ *   · Data API 地址负责读写数据，权限由 JWT + RLS 决定
  */
 declare global {
   interface Window {
-    __APP_CONFIG__?: { supabaseUrl?: string; supabaseKey?: string }
+    __APP_CONFIG__?: { neonAuthUrl?: string; neonDataApiUrl?: string }
   }
 }
 
 const RUNTIME = (typeof window !== 'undefined' && window.__APP_CONFIG__) || {}
 const ENV = import.meta.env
 
-export const SUPABASE_URL =
-  RUNTIME.supabaseUrl || ENV.VITE_SUPABASE_URL || 'https://dkmdttuwzaghiehvkfua.supabase.co'
-export const SUPABASE_KEY =
-  RUNTIME.supabaseKey || ENV.VITE_SUPABASE_KEY || 'sb_publishable_NNxHIOFD-BeoXJG50C5c3g_kpKhKw9i'
+export const NEON_AUTH_URL =
+  RUNTIME.neonAuthUrl || ENV.VITE_NEON_AUTH_URL || 'https://ep-lively-king-bieihog2.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth'
+export const NEON_DATA_API_URL =
+  RUNTIME.neonDataApiUrl || ENV.VITE_NEON_DATA_API_URL || 'https://ep-lively-king-bieihog2.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1'
 
 export interface ProviderMeta {
   name: string

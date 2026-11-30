@@ -9,7 +9,7 @@ const busy = ref(false)
 
 async function submit() {
   err.value = ''
-  if (!email.value.trim() || !password.value.trim()) { err.value = '请填写账号和密码'; return }
+  if (!email.value.trim() || !password.value.trim()) { err.value = '请填写邮箱和密码'; return }
   busy.value = true
   try {
     const r = await store.doLogin(email.value.trim(), password.value.trim())
@@ -31,7 +31,7 @@ async function submit() {
       </div>
       <el-form @submit.prevent="submit">
         <el-form-item>
-          <el-input v-model="email" type="text" placeholder="请输入用户名（或邮箱）" autocomplete="username" size="large" />
+          <el-input v-model="email" type="text" placeholder="请输入邮箱" autocomplete="username" size="large" />
         </el-form-item>
         <el-form-item>
           <el-input v-model="password" type="password" placeholder="请输入密码" show-password

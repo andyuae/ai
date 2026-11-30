@@ -5,13 +5,14 @@
    再用它覆盖打包时内置的默认值。所以：
 
    · 想把整站文件夹复制到别的空间/域名 → 直接复制，什么都不用改
-   · 想让它连另一个 Supabase 项目 → 只改这个文件，不用重新构建
-   · 保持空对象 → 用 built-in 默认值（当前线上那套 Supabase）
+   · 想让它连另一个 Neon 项目 → 只改这个文件，不用重新构建
+   · 保持空对象 → 用 built-in 默认值（当前线上那套 Neon）
 
-   注意：这里只放 Supabase 的「公开钥匙」（publishable / anon key），
-   它的权限由 RLS 控制，可以出现在前端。service_role key 绝对不能写在这里。
+   注意：这两个地址都是公开信息，不含任何密钥：
+   · neonAuthUrl    —— 登录服务地址，凭据是用户自己的邮箱 + 密码
+   · neonDataApiUrl —— 数据接口地址，权限由 JWT + 数据库 RLS 决定
    ===================================================================== */
 window.__APP_CONFIG__ = {
-  // supabaseUrl: 'https://xxxxxxxxxxxx.supabase.co',
-  // supabaseKey: 'sb_publishable_xxxxxxxxxxxxxxxx'
+  // neonAuthUrl: 'https://ep-xxxx.neonauth.c-2.us-east-2.aws.neon.tech/neondb/auth',
+  // neonDataApiUrl: 'https://ep-xxxx.apirest.c-2.us-east-2.aws.neon.tech/neondb/rest/v1'
 }

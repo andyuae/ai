@@ -9,6 +9,12 @@
 - 想让 AI 直接帮你搭：跳到「十四、一键提示词」，整段复制给 AI，再把本文档一起丢给它。
 - 想自己动手：从第二节按顺序做到第十二节，每节都给了可直接抄的代码/SQL。
 
+> **⚠️ 2026-11-30 已从 Supabase 迁移到 Neon**（Supabase 项目即将关闭）。
+> 现在的真实技术栈是：**Neon Postgres 18 + Neon Auth（Better Auth 托管）+ Neon Data API**，区域 `ap-southeast-1`。
+> 建库唯一脚本是仓库根目录的 `neon-schema.sql`；前端客户端是 `@neon/neon-js`（用它的 Supabase 兼容层，查询写法几乎不用改）。
+> 迁移要点见 README 的「迁移说明」。**第四节、第五节、第十一节里关于 Supabase 的具体操作已过时**（表结构、RLS、
+> 触发器思路仍然可参考，但平台操作、认证方式、管理员接口都换了），照抄前先对照 `neon-schema.sql` 与 `src/lib/db.ts`。
+
 ---
 
 ## 一、产品定义
@@ -26,7 +32,7 @@
 | 用量统计 | 按「模型 × 日期」统计 token 与预估费用 |
 | 账号 | 邮箱 + 密码登录，**不开放自助注册**，账号由超管在「设置 → 用户管理」开通，数据按用户隔离（RLS） |
 
-**明确不做的事**：不做服务端代理（密钥只存在用户自己的 Supabase 里）、不做多人协作、不做移动端 App。
+**明确不做的事**：不做服务端代理（密钥只存在用户自己的 Neon 数据库里）、不做多人协作、不做移动端 App。
 
 ---
 
@@ -40,7 +46,7 @@
 | 状态 | 单个 `reactive` store（**不引 Pinia**） | 全站就 1 个页面 + 1 个设置页，多个库反而绕 |
 | 路由 | **不用 vue-router**，`state.view: 'chat' \| 'settings'` | 只有两个视图，且需要「未登录时根本不渲染」 |
 | Markdown | `marked`（GFM）+ `DOMPurify` | AI 输出 = 不可信内容，必须净化后再 `v-html` |
-| 数据库/认证 | Supabase（Postgres + Auth + RLS），前端只用 Publishable Key | 免后端；RLS 保证 A 用户读不到 B 用户的会话和密钥 |
+| 数据库/认证 | Neon（Postgres 18 + Neon Auth + Neon Data API），前端只持有公开 URL | 免后端；JWT + RLS 保证 A 用户读不到 B 用户的会话和密钥 |
 | 部署 | GitHub Pages（Settings → Pages → Source: **GitHub Actions**） | 免费、自带 HTTPS，推送即上线，产物不进仓库 |
 | 后端 | **没有** | 浏览器直连各家 AI 的 OpenAI 兼容接口 |
 
@@ -50,7 +56,7 @@
 {
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
-    "@supabase/supabase-js": "^2.48.0",
+    "@neon/neon-js": "^0.10.2",
     "dompurify": "^3.4.18",
     "element-plus": "^2.9.1",
     "marked": "^18.2.1",
@@ -204,6 +210,10 @@ create policy "usage_own" on public.usage_logs for all
 ---
 
 ## 五、认证（只登录，不开放自助注册）
+
+> **Neon 版现状**：登录 = 邮箱 + 密码，走 Neon Auth（Better Auth 托管），前端调 `sb.auth.signInWithPassword`。
+> 下面关于「用户名当登录名 / `resolve_login_email` / 边缘函数建号」的写法是 Supabase 时期的方案，**已不再使用**：
+> 用户管理改成直接调 Neon Auth 的 Admin 接口（`/admin/create-user` 等），见 `src/lib/admin.ts`。
 
 ```ts
 // 登录
@@ -582,10 +592,10 @@ html = html.replace(/<a\s/gi, '<a target="_blank" rel="noopener noreferrer" ')
 
 ## 十一、部署（GitHub Pages + Actions，约 15 分钟）
 
-1. 建 Supabase 项目 → SQL Editor 跑完第四节的 SQL → Authentication 里关掉 Confirm email。
-2. 配置 Supabase 地址与钥匙（三种方式，优先级从高到低）：
+1. 建 Neon 项目（AWS 区域，开 Data API 与 Auth）→ SQL Editor 整段执行 `neon-schema.sql` → Better Auth 里关掉 Sign-up with Email。
+2. 配置 Neon 两个地址（三种方式，优先级从高到低）：
    - 站点根目录 `config.js`（运行时，换库不用重新构建）
-   - 仓库 Settings → Secrets and variables → Actions → **Variables** 里加 `VITE_SUPABASE_URL` / `VITE_SUPABASE_KEY`（构建期注入）
+   - 仓库 Settings → Secrets and variables → Actions → **Variables** 里加 `VITE_NEON_AUTH_URL` / `VITE_NEON_DATA_API_URL`（构建期注入）
    - 直接改 `src/config.ts` 的内置默认值（兜底）
 3. `npm install` → `npm run dev` 本地跑通 → 在设置页填一家密钥测试连通。
 4. 推 GitHub → Settings → Pages → **Source: GitHub Actions**（不要选分支）。
@@ -596,7 +606,7 @@ html = html.replace(/<a\s/gi, '<a target="_blank" rel="noopener noreferrer" ')
 > 为什么用 Actions 而不是「提交 docs/ + 分支发布」：产物不进仓库，Git 历史不会被 1.5MB 的 JS 反复撑大；构建环境固定（Node 20），不会出现「我这能跑、CI 不能跑」；还能顺手把 `tsc --noEmit` 作为发布门禁。
 > 代价：构建失败时站点停在上一版，需要看 Actions 日志排查。
 
-> 硬约束：**GitHub Pages 没有后端进程**，浏览器不能写仓库里的文件；仓库是 public，任何放进仓库的 `.sqlite`/`.env`/密钥文件等于公开泄露。所以数据只能放 Supabase（或同类的云端数据库），密钥只能存数据库。
+> 硬约束：**GitHub Pages 没有后端进程**，浏览器不能写仓库里的文件；仓库是 public，任何放进仓库的 `.sqlite`/`.env`/密钥文件等于公开泄露。所以数据只能放 Neon 这类云端数据库（或同类托管 Postgres），密钥只能存数据库。
 
 ---
 
@@ -628,7 +638,7 @@ html = html.replace(/<a\s/gi, '<a target="_blank" rel="noopener noreferrer" ')
 | 5 | 表格只显示两列 | 五列并排每列 300px，真表格放不下 | 容器查询 <520px 转卡片布局 |
 | 6 | 某列提示被内容安全策略拦截 | Anthropic 等上游的内容分类器 + 累计拒绝次数临时限制 | 识别后**不重试**，提示换模型/稍后再试 |
 | 7 | 线上白屏、资源 404 | `base` 写成了绝对路径（如 `/仓库名/`），换个部署位置就断 | `base: './'`；产物放 `dist/`，Actions 上传 |
-| 8 | 刷新后又要重新登录 | 只把 user 存了内存，没走 `getSession()` | 首屏 `getSession()` 恢复，Supabase 会续期 |
+| 8 | 刷新后又要重新登录 | 只把 user 存了内存，没走 `getSession()` | 首屏 `getSession()` 恢复，Neon Auth 会自动续期 |
 | 9 | 密钥泄露风险 | 把 key 写进前端常量或提交 .env | 密钥只存数据库（RLS 保护），前端只放 Publishable Key |
 | 10 | 长对话越来越慢 / 报超长 | 每轮都把全部历史 + 历史图片重发 | 历史取最近 30 条，附件降级成文件名 |
 
@@ -640,9 +650,9 @@ html = html.replace(/<a\s/gi, '<a target="_blank" rel="noopener noreferrer" ')
 >
 > **一、产品**：一条消息同时发给 5 家 AI（ChatGPT / Gemini / DeepSeek / Kimi / Anthropic），五列并排各自流式作答。支持带图片和 Word/Excel/PPT/PDF 附件；支持多轮追问、会话列表、删除、导出 txt、编辑重发、单列重试、停止生成、按提问语言作答、每次提问先联网搜索再回答。
 >
-> **二、技术栈（不得替换）**：Vue 3.5 `<script setup>` + TS + Vite 6；Element Plus（zh-cn）；状态用单个 `reactive` store，**不引 Pinia**；**不用 vue-router**，用 `state.view: 'chat'|'settings'` 切换；Markdown 用 `marked`（GFM，breaks:true）+ `DOMPurify`；数据与认证用 `@supabase/supabase-js`；构建 `base: './'`、`outDir: 'dist'`，GitHub Actions 上传 artifact 部署到 Pages。
+> **二、技术栈（不得替换）**：Vue 3.5 `<script setup>` + TS + Vite 6；Element Plus（zh-cn）；状态用单个 `reactive` store，**不引 Pinia**；**不用 vue-router**，用 `state.view: 'chat'|'settings'` 切换；Markdown 用 `marked`（GFM，breaks:true）+ `DOMPurify`；数据与认证用 `@neon/neon-js`（Supabase 兼容层，查询写法与 supabase-js 基本一致）；构建 `base: './'`、`outDir: 'dist'`，GitHub Actions 上传 artifact 部署到 Pages。
 >
-> **三、数据库（Supabase，5 张表，全部开 RLS）**：`provider_configs(user_id, provider, enabled, api_key, unique(user_id,provider))`、`conversations(user_id, title, participants jsonb, status, updated_at)`、`messages(conversation_id, sender, provider, model, content, tokens, status)`、`settings(user_id pk, data jsonb)`、`usage_logs(user_id, provider, model, prompt_tokens, completion_tokens, cost_estimate)`。`user_id` 全部 `default auth.uid()`；messages 的 RLS 通过所属 conversation 的 user_id 判断。请一并输出可直接执行的建表 + RLS 策略 SQL。
+> **三、数据库（Neon Postgres，7 张表，全部开 RLS）**：`users(id uuid pk, username, email, role)`、`provider_configs(user_id, provider, enabled, api_key, unique(user_id,provider))`、`conversations(user_id, title, participants jsonb, status, updated_at)`、`messages(conversation_id, sender, provider, model, content, tokens, status)`、`settings(user_id pk, data jsonb)`、`usage_logs(user_id, provider, model, prompt_tokens, completion_tokens, cost_estimate)`、`insights(...)`。`user_id` 全部 `default auth.uid()` 并外键指向 `users(id)`；messages 的 RLS 通过所属 conversation 的 user_id 判断。请一并输出可直接执行的建表 + RLS 策略 SQL（参考 `neon-schema.sql`）。
 >
 > **四、认证**：邮箱+密码注册/登录/登出/改密码；首屏 `getSession()` 恢复登录态并监听 `onAuthStateChange`。
 >
@@ -815,8 +825,8 @@ export default defineConfig({ base: './', build: { outDir: 'dist' } })
 
 ```js
 window.__APP_CONFIG__ = {
-  // supabaseUrl: 'https://xxxxxxxx.supabase.co',
-  // supabaseKey: 'sb_publishable_xxxxxxxx'
+  // neonAuthUrl: 'https://ep-xxxx.neonauth.c-2.us-east-2.aws.neon.tech/neondb/auth',
+  // neonDataApiUrl: 'https://ep-xxxx.apirest.c-2.us-east-2.aws.neon.tech/neondb/rest/v1'
 }
 ```
 
@@ -824,14 +834,14 @@ window.__APP_CONFIG__ = {
 
 ```ts
 const RUNTIME = (typeof window !== 'undefined' && window.__APP_CONFIG__) || {}
-export const SUPABASE_URL = RUNTIME.supabaseUrl || 'https://dkmdttuwzaghiehvkfua.supabase.co'
-export const SUPABASE_KEY = RUNTIME.supabaseKey || 'sb_publishable_...'
+export const NEON_AUTH_URL = RUNTIME.neonAuthUrl || 'https://ep-xxx.neonauth.../neondb/auth'
+export const NEON_DATA_API_URL = RUNTIME.neonDataApiUrl || 'https://ep-xxx.apirest.../neondb/rest/v1'
 ```
 
-- 默认是空对象 → 用的是现在线上那套 Supabase，复制即用
-- 想接到另一个 Supabase 项目 → 只改产物目录里的 `config.js`，**不用 `npm run build`**
+- 默认是空对象 → 用的是现在线上那套 Neon，复制即用
+- 想接到另一个 Neon 项目 → 只改产物目录里的 `config.js`，**不用 `npm run build`**
 - `config.js` 文件被删掉也只是 404 一条，不影响启动（有兜底）
-- 这里只能放 publishable / anon key（受 RLS 约束），**绝不能放 service_role**
+- 这两个地址都是公开的，不含密钥；权限由 JWT + RLS 决定，**绝不能把数据库连接串写进前端**
 
 ### 4. 链接一律从当前地址推导
 
@@ -856,4 +866,4 @@ siteUrl(q)  // sitePath() + 查询串，例如 https://host/ai/?s=token
 
 ## 附：技术底座一句话总结
 
-> **Vue 3 + Vite + TypeScript + Element Plus 做界面，Supabase（Postgres + Auth + RLS）做数据与账号，浏览器直连 5 家 OpenAI 兼容接口，GitHub Pages 静态托管。没有后端、没有服务器、密钥不落前端。**
+> **Vue 3 + Vite + TypeScript + Element Plus 做界面，Neon（Postgres + Auth + Data API + RLS）做数据与账号，浏览器直连 5 家 OpenAI 兼容接口，GitHub Pages 静态托管。没有后端、没有服务器、密钥不落前端。**

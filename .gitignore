@@ -28,3 +28,6 @@ node_modules/
 dist/
 # 历史上的产物目录，已废弃（防止旧脚本/误操作又把产物提交进来）
 docs/
+
+# 迁移备份（含 API 密钥等敏感数据，绝不提交）
+.migration-backup/

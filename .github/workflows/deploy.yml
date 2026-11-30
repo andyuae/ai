@@ -42,8 +42,8 @@ jobs:
         env:
           # 可选：在仓库 Settings → Secrets and variables → Actions → Variables 里配置
           # 未配置时为空字符串，代码会自动回退到内置默认值，构建不会失败
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_KEY: ${{ vars.VITE_SUPABASE_KEY }}
+          VITE_NEON_AUTH_URL: ${{ vars.VITE_NEON_AUTH_URL }}
+          VITE_NEON_DATA_API_URL: ${{ vars.VITE_NEON_DATA_API_URL }}
 
       - name: 配置 Pages
         uses: actions/configure-pages@v5

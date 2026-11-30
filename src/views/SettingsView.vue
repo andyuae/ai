@@ -119,7 +119,7 @@ async function submitNewUser() {
   const email = newEmail.value.trim()
   if (!username) { ElMessage.warning('请填写用户名（中文、符号、空格都可以）'); return }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { ElMessage.warning('邮箱格式不对；不想填就留空，系统会自动生成'); return }
-  if (newPassword.value.length < 6) { ElMessage.warning('密码至少 6 位（Supabase 平台限制，字符不限）'); return }
+  if (newPassword.value.length < 6) { ElMessage.warning('密码至少 6 位，字符不限'); return }
   creating.value = true
   try {
     await createUser({
@@ -388,15 +388,14 @@ function onModelChange(key: string, checked: string[]) {
       <div v-else-if="usersErr" class="user-err">
         <div>{{ usersErr }}</div>
         <div class="small">
-          站内用户管理需要一个边缘函数（本项目线上部署名是 <code>hyper-function</code>，文档里写作 <code>admin-users</code>，
-          前端两个名字都会自动尝试）：Supabase 控制台 → Edge Functions → 打开该函数 →
-          把仓库里 <code>supabase/functions/admin-users/index.ts</code> 整段覆盖进去 → Deploy。
+          账号由 Neon Auth 托管，站内直接调它的管理接口，不需要部署任何边缘函数。
+          出现这个错误通常是「你的账号不是管理员」或「登录态已过期」。
         </div>
         <div class="small">
           权限只看 <code>public.users.role</code>：把你那行改成 <code>admin</code> 就能管理用户，不需要改代码。
         </div>
         <div class="small">
-          临时也可以直接在 Supabase 控制台 → Authentication → Users → Add user 创建（公开注册已关闭，只有后台能建号）。
+          也可以在 Neon 控制台 → Better Auth → Users 里建号，再用右侧菜单 <code>Make admin</code> 提权。
         </div>
       </div>
       <div v-else-if="!userRows.length" class="muted">还没有其他账号</div>

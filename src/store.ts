@@ -1,6 +1,6 @@
 import { reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { sb } from './lib/supabase'
+import { sb, authApi } from './lib/db'
 import { PROVIDERS, KEY_PREFIX_HINT } from './config'
 import type { Conversation, DbMessage, LiveCol, ProviderState, SettingsData, Attachment, Insight, SharedInsight, Minute } from './lib/types'
 import { serializeAtts, parseAtts, processFile, ATT_COUNT_MAX } from './lib/atts'
@@ -230,7 +230,7 @@ async function loadInsights() {
   try {
     const { data, error } = await sb.from('insights').select('*').order('created_at', { ascending: false })
     if (error) {
-      if (isMissingTable(error)) throw new Error('结论表还没建：请在 Supabase SQL Editor 里执行仓库根目录的 insights-schema.sql，然后刷新页面')
+      if (isMissingTable(error)) throw new Error('结论表还没建：请在 Neon SQL Editor 里执行仓库根目录的 neon-schema.sql，然后刷新页面')
       dbErr('读取结论库', error)
     }
     state.insights = (data || []) as any
@@ -605,34 +605,22 @@ function minuteToText(m: Minute): string {
 }
 
 /* ================= 登录 ================= */
-/* 登录名 → 真实邮箱，完全由数据库驱动：
-   public.users.username 就是登录名，resolve_login_email() 负责换回该账号的邮箱。
-   Supabase Auth 只接受邮箱格式（必须有 @），短名字必须经过这层映射；
-   代码里不写死任何账号/邮箱，在「用户管理」里改了用户名立刻生效。
-   输入本身带 @ 且用户表里查不到时，按原样当作邮箱去登录（兼容直接输邮箱）。 */
-async function resolveLoginEmail(input: string): Promise<string> {
-  const v = input.trim()
-  if (!v) return v
-  try {
-    const { data } = await sb.rpc('resolve_login_email', { p_name: v })
-    if (typeof data === 'string' && data.includes('@')) return data
-  } catch { /* 表还没建时忽略，按原样继续 */ }
-  return v
-}
-
-/* 只允许登录，不开放自助注册：账号统一由超级管理员在「设置 → 用户管理」创建
-   （后台调用 Edge Function 走 Admin API，前端拿不到 service_role，普通用户无法注册） */
+/* 只允许登录，不开放自助注册：账号统一由管理员在「设置 → 用户管理」创建。
+   Neon Auth 只认邮箱 + 密码，所以登录名就是邮箱（如 ai@qq.com）。 */
 async function doLogin(emailInput: string, password: string): Promise<string | null> {
   // 返回 null 表示成功，否则返回错误提示文案
-  const email = await resolveLoginEmail(emailInput)
+  const email = emailInput.trim()
+  if (!email) return '请输入邮箱'
   const { data, error } = await sb.auth.signInWithPassword({ email, password })
   if (error) {
     const m = error.message || ''
-    if (m === 'Invalid login credentials') return '账号或密码不正确，请重试'
-    // 被超管停用的账号：Supabase 用封禁（banned_until）实现，这里翻译成人话
-    if (/banned/i.test(m)) return '该账号已被停用，请联系管理员'
+    if (/invalid|credential|password|email/i.test(m)) return '账号或密码不正确，请重试'
+    // 被管理员停用的账号：Neon Auth 用 ban 实现
+    if (/banned|disabled/i.test(m)) return '该账号已被停用，请联系管理员'
     return '登录失败：' + m
   }
+  // 档案表里还没有自己那行时自动补建（幂等），避免新账号读不到用户名/角色
+  try { await sb.rpc('ensure_my_profile') } catch { /* 忽略：不影响登录 */ }
   await enterApp(data.user)
   return null
 }
@@ -651,10 +639,19 @@ async function logout() {
 
 async function changePassword(oldPass: string, newPass: string): Promise<string> {
   if (newPass.length < 6) return '新密码至少 6 位'
-  const { error } = await sb.auth.signInWithPassword({ email: state.user.email, password: oldPass })
-  if (error) return '原密码不正确'
-  const { error: e2 } = await sb.auth.updateUser({ password: newPass })
-  return e2 ? ('修改失败：' + e2.message) : ''
+  if (oldPass === newPass) return '新密码不能与原密码相同'
+  try {
+    // Better Auth 的改密接口需要同时提供原密码做校验
+    await authApi('/change-password', {
+      method: 'POST',
+      body: { currentPassword: oldPass, newPassword: newPass, revokeOtherSessions: false }
+    })
+    return ''
+  } catch (e: any) {
+    const m = String(e?.message || e)
+    if (/invalid|incorrect|password/i.test(m)) return '原密码不正确'
+    return '修改失败：' + m
+  }
 }
 
 /* ================= 设置页操作 ================= */

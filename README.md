@@ -7,18 +7,20 @@
 ## 架构
 
 ```
-前端（本仓库）                        云端
-├── src/        Vue 3 源码           ├── Supabase 认证（邮箱+密码）
-├── index.html  Vite 入口            ├── Supabase 数据库（会话/消息/密钥/用量）
-├── vite.config.ts  构建配置         └── 行级安全 RLS（数据按用户隔离）
+前端（本仓库）                        云端（Neon，新加坡）
+├── src/        Vue 3 源码           ├── Neon Auth（邮箱+密码，Better Auth 托管）
+├── index.html  Vite 入口            ├── Neon Postgres（会话/消息/密钥/用量/结论卡）
+├── vite.config.ts  构建配置         ├── Neon Data API（PostgREST 兼容的 HTTPS 数据接口）
 └── public/     静态资源（config.js 运行时配置，原样复制到站点根目录）
+                                     └── 行级安全 RLS（JWT 里的用户 ID 决定能看到哪些行）
 ```
 
 - 构建产物输出到 `dist/`，**不进仓库**：push 到 `main` 后由 GitHub Actions 构建并部署 Pages
-- 技术栈：Vue 3 + Vite + TypeScript + Element Plus
+- 技术栈：Vue 3 + Vite + TypeScript + Element Plus + `@neon/neon-js`
 - **业务全在前端**：对话、调用各家 AI（OpenAI 兼容流式）都由浏览器直连完成，没有自己的常驻后端
-- **唯一的服务端代码**：`supabase/functions/admin-users`（Edge Function）。建号/改密/删号必须用 `service_role`，只能放云端，函数内部会先校验调用者是超管
-- AI 密钥由用户在网站设置页自行填写，保存在 Supabase（仅本人可读）
+- **没有需要部署的服务端代码**：登录用 Neon Auth 托管服务，数据走 Neon Data API；
+  用户管理调 Neon Auth 自带的 Admin 接口（服务端校验调用者 role 必须是 admin），前端不持有任何密钥
+- AI 密钥由用户在网站设置页自行填写，保存在 Neon（RLS 保证仅本人可读）
 
 ## 开发
 
@@ -31,13 +33,23 @@ npm run build   # 构建输出到 dist/；push 到 main 后由 Actions 自动构
 
 ## 数据库
 
-在 Supabase SQL Editor **按顺序**执行（后两个依赖前面的表/函数）：
+在 Neon 控制台的 SQL Editor 里**整段执行** `neon-schema.sql`（幂等，可重复跑）：
 
-| 顺序 | 脚本 | 作用 |
-|---|---|---|
-| 1 | `supabase-schema.sql` | 5 张业务表（provider_configs / conversations / messages / settings / usage_logs）+ 本人读写 RLS |
-| 2 | `insights-schema.sql` | 结论卡 `insights` 表 + 分享取单条函数 |
-| 3 | `users-table.sql` | 用户档案 `users` 表（用户名/角色/初始密码）+ `resolve_login_email()` + 建档触发器 |
-| 4 | `admin-read-policies.sql` | 管理员只读全站（`is_admin()` + 4 条 `_admin_read` 策略） |
+| 内容 | 作用 |
+|---|---|
+| 7 张表 | users（档案）+ provider_configs / conversations / messages / settings / usage_logs / insights |
+| RLS 策略 | 本人读写自己的数据；管理员额外只读全站（密钥表除外） |
+| `is_admin()` | 权限只认 `public.users.role = 'admin'`，代码里不写死任何邮箱 |
+| `ensure_my_profile()` | 登录后自动补建档案（Neon 的 auth 表是托管表，挂不了触发器） |
+| `get_shared_insight(tok)` | 分享页按 token 取一条结论卡，匿名可调用 |
 
-`supabase-schema-rollback.sql` 为回滚脚本（删表清数据，慎用）。
+Rollback：`legacy/supabase/` 里是迁移前的 Supabase 脚本，仅作历史参考，Neon 上不要执行。
+
+## 迁移说明（2026-11-30，Supabase → Neon）
+
+- Supabase 项目即将关闭，整体迁到 Neon（`ap-southeast-1` 新加坡）。历史数据（1 个会话、166 条消息、5 个 AI 密钥、516 条用量）已完整搬迁。
+- 登录方式变化：**Neon Auth 只支持邮箱登录**，原「输 `ai` 也能登」的别名逻辑已删除，现在输入 `ai@qq.com`。
+- 密码哈希无法跨平台迁移（算法不同），迁移时已在新库重建账号密码。
+- 会话有效期 7 天（原来是 30 天），访问时自动续期。
+- 上线前要在 Neon 控制台做两件事：`Settings → Better Auth → Domains` 加入站点域名；
+  `Settings → Better Auth → Authentication` 关闭 **Sign-up with Email**（否则任何人都能自助注册）。

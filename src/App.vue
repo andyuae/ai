@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { store } from './store'
-import { sb } from './lib/supabase'
+import { sb } from './lib/db'
 import LoginView from './views/LoginView.vue'
 import ChatView from './views/ChatView.vue'
 import SettingsView from './views/SettingsView.vue'
@@ -14,7 +14,7 @@ const shareToken = new URLSearchParams(location.search).get('s') || ''
 
 onMounted(async () => {
   if (shareToken) return
-  /* 恢复登录态（30 天免登录由 Supabase 自动续期） */
+  /* 恢复登录态（会话 Cookie 有效期 7 天，访问时自动续期） */
   const { data } = await sb.auth.getSession()
   if (data?.session?.user) {
     await store.enterApp(data.session.user)
