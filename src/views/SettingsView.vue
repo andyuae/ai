@@ -129,7 +129,7 @@ async function submitNewUser() {
       role: newRole.value,
       note: newNote.value.trim()
     })
-    ElMessage.success('账号已创建，把用户名和密码告知对方即可登录')
+    ElMessage.success('账号已创建，把列表里的「邮箱 + 初始密码」告知对方即可登录')
     userDialog.value = false
     await loadAdminUsers()
   } catch (e: any) {
@@ -230,10 +230,6 @@ function fmtTime(t: string | null) {
 }
 
 /** 没填邮箱时后台自动生成的占位邮箱，界面上不显示，避免一串乱码 */
-function isInternalEmail(e: string) {
-  return !!e && e.toLowerCase().endsWith('@user.local')
-}
-
 async function saveKey(key: string) {
   const err = await store.saveProviderKey(key, keyInputs.value[key] || '')
   if (err) ElMessage.warning(err)
@@ -377,7 +373,7 @@ function onModelChange(key: string, checked: string[]) {
         <div>
           <h2>用户管理 <el-tag size="small" type="warning" effect="plain">仅超级管理员</el-tag></h2>
           <div class="sub">
-            登录页已关闭自助注册，账号只能在这里开通。新建后把「用户名（或邮箱）+ 初始密码」告知对方；
+            登录页已关闭自助注册，账号只能在这里开通。登录用的是「邮箱」——新建后把列表里的邮箱和初始密码告知对方；
             对方忘了密码就在这里点「重置密码」给他设新的，不想再留记录时点「清除」。
             删除账号会一并清除他的全部会话、密钥和用量记录。
           </div>
@@ -414,8 +410,7 @@ function onModelChange(key: string, checked: string[]) {
                 <div v-if="u.note" class="ut-note">{{ u.note }}</div>
               </td>
               <td class="ut-mail" :title="u.email">
-                <span v-if="isInternalEmail(u.email)" class="muted">未设置（内部账号）</span>
-                <template v-else>{{ u.email }}</template>
+                <span>{{ u.email }}</span>
               </td>
               <td>
                 <el-tag size="small" :type="u.role === 'admin' ? 'danger' : 'info'" effect="plain">
@@ -457,7 +452,7 @@ function onModelChange(key: string, checked: string[]) {
           <el-input v-model="newUsername" maxlength="64" placeholder="随便填：中文、空格、符号、emoji 都行" autocomplete="off" />
         </el-form-item>
         <el-form-item label="邮箱">
-          <el-input v-model="newEmail" placeholder="选填，留空则自动生成内部账号" autocomplete="off" />
+          <el-input v-model="newEmail" placeholder="选填；留空则自动生成，该邮箱就是登录名" autocomplete="off" />
         </el-form-item>
         <el-form-item label="密码" required>
           <el-input v-model="newPassword" placeholder="任意字符，6 位以上" show-password autocomplete="new-password" />
