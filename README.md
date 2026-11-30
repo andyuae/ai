@@ -53,6 +53,16 @@ npm run build   # 构建输出到 dist/；push 到 main 后由 Actions 自动构
 - 特意**不新增列、不新增 SQL 函数**：Neon Data API 会缓存表结构，新增列/函数要手动刷新缓存才生效，
   用现有列（`status` + `updated_at`）就完全绕开了这个问题。
 
+### 用量日志只留 90 天
+
+`usage_logs` 每问一次就多 5 行（几个 AI 各一行），账期一长会把库撑大，所以定成滚动保留：
+
+- 保留最近 **90 天**（`store.ts` 的 `USAGE_KEEP_DAYS`），更早的进站时删掉：
+  `DELETE FROM usage_logs WHERE created_at < now() - interval '90 days'`（RLS 只删得到自己的行）。
+- 进站跑一次，同一标签页 12 小时内不重复跑；失败静默忽略，不影响使用。
+- 设置页「用量统计」面板已标注这一点；翻到 90 天前的月份会显示「该月暂无调用记录」。
+- 想改保留期就改 `USAGE_KEEP_DAYS`，不用动数据库。判断依据是 `created_at`（已有索引 `idx_usage_user`，结构不用改）。
+
 Rollback：`legacy/supabase/` 里是迁移前的 Supabase 脚本，仅作历史参考，Neon 上不要执行。
 
 ## 迁移说明（2026-11-30，Supabase → Neon）

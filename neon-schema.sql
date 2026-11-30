@@ -272,6 +272,13 @@ grant execute on function public.ensure_my_profile() to authenticated;
    （RLS 保证只删得到自己的行；messages 靠外键 on delete cascade 一起清掉。）
    不写成 SQL 函数，是为了避免 Data API 的 schema 缓存要手动刷新。 */
 
+/* ---------- 7.2 用量日志只留 90 天 ----------
+   usage_logs 会随提问无限增长，前端进站时执行一次：
+     DELETE FROM usage_logs WHERE created_at < now() - interval '90 days'
+   （usage_own 策略是 for all + user_id = auth.uid()，所以普通用户删得到自己的行。）
+   保留天数由前端常量 USAGE_KEEP_DAYS 控制，改天数只改代码、不用改库。
+   同样不写 SQL 函数：避免 Data API 缓存问题，也免得 pg_cron 权限踩坑。 */
+
 /* ---------- 8. 授权（Data API 用 authenticated / anonymous 角色） ---------- */
 grant usage on schema public to authenticated, anonymous;
 grant select, insert, update, delete on all tables in schema public to authenticated;

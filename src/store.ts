@@ -13,6 +13,8 @@ type View = 'chat' | 'settings' | 'insights' | 'trash'
 export const TRASH_KEEP_DAYS = 30
 /** 回收站里会话的 status 值（聊天页会话栏按它过滤掉；删除时间记在 updated_at 上） */
 const TRASHED = 'trashed'
+/** 用量日志保留天数：只留最近 90 天，更早的进站时自动清掉，免得日志把库撑大 */
+export const USAGE_KEEP_DAYS = 90
 
 const state = reactive({
   view: 'chat' as View,
@@ -208,6 +210,20 @@ async function purgeExpiredTrash() {
   } catch { /* 忽略：不影响使用 */ }
 }
 
+/* 用量日志清理：只留最近 90 天，更早的直接从库里删掉（RLS 保证只删得到自己的行）。
+   进站时跑一次；同一标签页里 12 小时内不重复跑，避免频繁 DELETE。
+   失败一律忽略——日志是附属数据，清不掉也不能影响用主功能。 */
+let usagePurgedAt = 0
+async function purgeOldUsageLogs(force = false) {
+  const now = Date.now()
+  if (!force && now - usagePurgedAt < 12 * 3600 * 1000) return
+  usagePurgedAt = now
+  const cutoff = new Date(now - USAGE_KEEP_DAYS * 86400000).toISOString()
+  try {
+    await sb.from('usage_logs').delete().lt('created_at', cutoff)
+  } catch { /* 忽略：不影响使用 */ }
+}
+
 async function loadTrash() {
   state.trashBusy = true
   state.trashError = ''
@@ -244,7 +260,7 @@ async function enterApp(u: any) {
   state.user = u
   await loadMyProfile()
   await loadSettings()
-  await Promise.all([loadConfigs(), purgeExpiredTrash()])
+  await Promise.all([loadConfigs(), purgeExpiredTrash(), purgeOldUsageLogs(true)])
   await loadConversations()
   state.view = 'chat'
 }

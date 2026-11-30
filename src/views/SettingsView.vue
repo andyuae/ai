@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { store } from '../store'
+import { store, USAGE_KEEP_DAYS } from '../store'
 import type { UsageMatrix, UsageCell } from '../store'
 import { isAdminRole, listUsers, createUser, setUserPassword, clearInitPassword, deleteUser, setUserStatus } from '../lib/admin'
 import type { AdminUserRow } from '../lib/admin'
@@ -329,7 +329,7 @@ function onModelChange(key: string, checked: string[]) {
       <div class="usage-head">
         <div>
           <h2>用量统计</h2>
-          <div class="sub">按 API 返回的 token 估算费用（估算值，以各家账单为准）。单元格为「token 数 / 花费（元）」。</div>
+          <div class="sub">按 API 返回的 token 估算费用（估算值，以各家账单为准）。单元格为「token 数 / 花费（元）」。只保留最近 {{ USAGE_KEEP_DAYS }} 天记录，更早的自动清理。</div>
         </div>
         <div class="month-switch">
           <button class="m-btn" title="上一个月" @click="shiftMonth(-1)">‹</button>

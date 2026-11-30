@@ -207,7 +207,7 @@ create policy "usage_own" on public.usage_logs for all
 
 1. `user_id` 一律 `default auth.uid()`，前端 insert 时**不用传**，也不可能伪造。
 2. 密钥（`api_key`）只在「本人登录 + RLS」前提下可读，页面上只显示「已配置」，不回显内容。
-3. 用量统计按月查 `usage_logs`，按 `provider|model` 聚合成矩阵。
+3. 用量统计按月查 `usage_logs`，按 `provider|model` 聚合成矩阵。日志只留最近 **90 天**（常量 `USAGE_KEEP_DAYS`），进站时执行 `DELETE FROM usage_logs WHERE created_at < now() - interval '90 days'`（RLS 只删得到自己的行），避免日志无限增长撑大数据库。
 4. 认证设置里把 **Confirm email 关掉**（个人用），否则注册后要收邮件才能登录。
 
 ---
