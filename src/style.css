@@ -92,6 +92,15 @@ input, textarea, select, button, optgroup {
   color: #111; background: #f0f2f5; border-color: #e4e7ec;
   transform: rotate(35deg);
 }
+/* 右上角绿色圆形用户头像（Chrome 原生式） */
+.user-avatar {
+  flex: none; width: 28px; height: 28px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #18a05e, #0e7a45);
+  color: #fff; font-size: 13px; font-weight: 600;
+  cursor: default; box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+  user-select: none;
+}
 /* Chrome 式标签栏：矩形标签，选中白底、未选中浅灰 */
 .session-tabs { display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; flex: 1 1 auto; min-width: 0; padding-bottom: 0 }
 .session-tabs::-webkit-scrollbar { height: 0 }
@@ -114,6 +123,8 @@ input, textarea, select, button, optgroup {
 .t-title {
   font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* 标签前的小 favicon（Chrome 原生标签样式） */
+.t-fav { width: 16px; height: 16px; border-radius: 3px; flex: none }
 .s-tab.current .t-title { font-weight: 600 }
 .st { font-style: normal; font-size: 11px; color: #b8860b }
 .s-tab.current .st { color: #b8860b }

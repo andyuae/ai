@@ -10,6 +10,12 @@ import type { DbMessage } from '../lib/types'
 
 const state = store.state
 
+/* 右上角用户头像：取用户名/邮箱首字母，绿色圆形 */
+const avatarChar = computed(() => {
+  const name = state.myProfile?.username || state.user?.email || ''
+  return (name.trim()[0] || '?').toUpperCase()
+})
+
 const boxRef = ref<HTMLElement>()
 const fileRef = ref<HTMLInputElement>()
 let streamFollow = true
@@ -138,6 +144,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
           class="s-tab" :class="{ current: c.id === state.currentConvId }"
           :title="c.title"
           @click="store.openConversation(c.id)">
+          <img class="t-fav" :src="'./favicon.svg'" alt="" aria-hidden="true">
           <span class="t-title">{{ c.title }}<i v-if="c.status === 'stopped'" class="st">（已停止）</i></span>
           <el-icon class="del-x" title="删除此会话" @click.stop="store.deleteConversation(c.id)"><Close /></el-icon>
         </div>
@@ -148,6 +155,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
       <div class="bar-right">
         <span v-if="state.discussing" class="live-pill"><i></i>回答中</span>
+        <span class="user-avatar" :title="state.user?.email">{{ avatarChar }}</span>
         <el-dropdown trigger="click" @command="onMenu">
           <span class="gear-btn" title="设置">
             <el-icon :size="17"><Setting /></el-icon>
