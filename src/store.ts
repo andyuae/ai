@@ -262,6 +262,10 @@ async function enterApp(u: any) {
   await loadSettings()
   await Promise.all([loadConfigs(), purgeExpiredTrash(), purgeOldUsageLogs(true)])
   await loadConversations()
+  /* 进站默认自动打开最新的会话（选项卡列表已按 updated_at 降序，第一个即最新） */
+  if (state.currentConvId == null && state.conversations.length) {
+    await openConversation(state.conversations[0].id)
+  }
   state.view = 'chat'
 }
 
