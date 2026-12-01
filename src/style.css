@@ -100,12 +100,12 @@ input, textarea, select, button, optgroup {
   display: flex; align-items: center; gap: 8px;
   padding: 7px 14px; padding-right: 26px;
   border-radius: 9px 9px 0 0;
-  background: rgba(0, 0, 0, .05);
+  background: #d6dbe2;
   color: #5b6b80;
   transition: background .15s, color .15s;
   white-space: nowrap;
 }
-.s-tab:hover { background: rgba(0, 0, 0, .10) }
+.s-tab:hover { background: #c9cfd8 }
 .s-tab.current {
   background: #fff;
   color: #1f2d3d;
