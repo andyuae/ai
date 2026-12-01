@@ -152,10 +152,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
             <el-icon :size="16"><Plus /></el-icon>
           </button>
         </template>
-        <button v-if="!state.conversations.length" class="tab-new" title="新建会话" @click="store.newDraft()">
+
+        <!-- 空白新会话选项卡：点 + 后立即出现，发消息才落库（Chrome 原生式） -->
+        <div v-if="state.currentConvId === null" class="s-tab current" title="新会话">
+          <span class="t-title">新对话</span>
+        </div>
+        <button v-if="state.currentConvId === null" class="tab-new" title="新建会话" @click="store.newDraft()">
           <el-icon :size="16"><Plus /></el-icon>
         </button>
-        <div v-if="!state.conversations.length" class="empty-tip">暂无历史会话，点「＋」新建</div>
       </div>
 
       <div class="bar-right">
