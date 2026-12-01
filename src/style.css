@@ -73,26 +73,26 @@ input, textarea, select, button, optgroup {
 /* ===== 聊天布局：单行工具栏（菜单 + 书签） + 消息区 ===== */
 .chat-layout { display: flex; flex-direction: column; height: 100% }
 
-/* 单行工具栏（Chrome 式标签栏） */
+/* 单行工具栏（Chrome 式标签栏，浅灰底） */
 .session-bar {
   flex: none; display: flex; align-items: flex-end; gap: 2px;
-  background: linear-gradient(120deg, var(--navy-1) 0%, var(--navy-2) 60%, var(--navy-3) 100%);
+  background: #e8ebef;
   padding: 6px 8px 0;
-  box-shadow: 0 2px 10px rgba(11, 31, 58, .3);
+  box-shadow: 0 1px 3px rgba(20, 40, 80, .08);
 }
 /* 右上角设置（齿轮） */
 .bar-right { flex: none; margin-left: auto; display: flex; align-items: center; gap: 8px }
 .gear-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 30px; height: 30px; border-radius: 9px; cursor: pointer; outline: none;
-  color: rgba(255, 255, 255, .82); border: 1px solid transparent;
+  color: #5b6b80; border: 1px solid transparent;
   transition: background .15s, color .15s, border-color .15s, transform .3s;
 }
 .gear-btn:hover {
-  color: #fff; background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .26);
+  color: #1f2d3d; background: rgba(0, 0, 0, .06); border-color: rgba(0, 0, 0, .08);
   transform: rotate(35deg);
 }
-/* Chrome 式标签栏：标签坐在工具栏底边，选中项凸起为浅色、未选中凹陷 */
+/* Chrome 式标签栏：标签坐在工具栏底边，选中项凸起为白色、未选中凹陷 */
 .session-tabs { display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; flex: 1 1 auto; min-width: 0; padding-bottom: 0 }
 .session-tabs::-webkit-scrollbar { height: 0 }
 .s-tab {
@@ -100,46 +100,46 @@ input, textarea, select, button, optgroup {
   display: flex; align-items: center; gap: 8px;
   padding: 7px 14px; padding-right: 26px;
   border-radius: 9px 9px 0 0;
-  background: rgba(255, 255, 255, .10);
-  color: rgba(255, 255, 255, .72);
+  background: rgba(0, 0, 0, .05);
+  color: #5b6b80;
   transition: background .15s, color .15s;
   white-space: nowrap;
 }
-.s-tab:hover { background: rgba(255, 255, 255, .20) }
+.s-tab:hover { background: rgba(0, 0, 0, .10) }
 .s-tab.current {
   background: #fff;
   color: #1f2d3d;
-  box-shadow: 0 -1px 3px rgba(11, 31, 58, .12);
+  box-shadow: 0 -1px 3px rgba(20, 40, 80, .10);
 }
 .t-title {
   font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .s-tab.current .t-title { font-weight: 600 }
-.st { font-style: normal; font-size: 11px; color: #ffd98a }
+.st { font-style: normal; font-size: 11px; color: #b8860b }
 .s-tab.current .st { color: #b8860b }
 .del-x {
   position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
-  color: rgba(255, 255, 255, .55); cursor: pointer; display: none;
-  background: rgba(255, 255, 255, .18); border-radius: 50%;
+  color: #94a3b8; cursor: pointer; display: none;
+  background: rgba(0, 0, 0, .06); border-radius: 50%;
 }
 .s-tab.current .del-x { color: #94a3b8; background: #eef1f6 }
 .s-tab:hover .del-x { display: inline-flex }
 .del-x:hover { color: #d64541 }
-.empty-tip { font-size: 12px; color: rgba(255, 255, 255, .5); padding: 8px 6px 10px }
+.empty-tip { font-size: 12px; color: #8a97a8; padding: 8px 6px 10px }
 
 /* Chrome 式「+」新建标签页按钮 */
 .tab-new {
   flex: none; width: 30px; height: 30px; margin: 0 4px 5px 2px;
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; border: none; border-radius: 7px; outline: none;
-  color: rgba(255, 255, 255, .78); background: transparent;
+  color: #5b6b80; background: transparent;
   transition: background .15s, color .15s;
 }
-.tab-new:hover { background: rgba(255, 255, 255, .16); color: #fff }
+.tab-new:hover { background: rgba(0, 0, 0, .08); color: #1f2d3d }
 .live-pill {
   flex: none; display: inline-flex; align-items: center; gap: 6px;
   font-size: 11.5px; padding: 2px 10px; border-radius: 999px;
-  background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .25); color: #fff;
+  background: rgba(0, 0, 0, .06); border: 1px solid rgba(0, 0, 0, .10); color: #1f2d3d;
 }
 .live-pill i {
   width: 7px; height: 7px; border-radius: 50%; background: #4ade80;
