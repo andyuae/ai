@@ -73,10 +73,10 @@ input, textarea, select, button, optgroup {
 /* ===== 聊天布局：单行工具栏（菜单 + 书签） + 消息区 ===== */
 .chat-layout { display: flex; flex-direction: column; height: 100% }
 
-/* 单行工具栏（Chrome 原生式标签栏，白底） */
+/* 单行工具栏（Chrome 原生式标签栏，浅灰底） */
 .session-bar {
   flex: none; display: flex; align-items: flex-end; gap: 2px;
-  background: #fff;
+  background: #e8ebef;
   padding: 4px 6px 0;
   border-bottom: 1px solid #e4e7ec;
 }
@@ -109,7 +109,7 @@ input, textarea, select, button, optgroup {
   display: flex; align-items: center; gap: 8px;
   padding: 7px 14px; padding-right: 26px;
   border-radius: 6px 6px 0 0;
-  background: #eef1f5;
+  background: #e8ebef;
   color: #5b6b80;
   transition: background .15s, color .15s;
   white-space: nowrap;
