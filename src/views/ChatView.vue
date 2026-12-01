@@ -264,9 +264,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
         </div>
         <div class="input-row">
           <button class="btn-attach" title="添加图片或文件" @click="fileRef?.click()">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-              <circle cx="12" cy="12" r="11" fill="#18a05e" />
-              <path d="M12 6.8v10.4M6.8 12h10.4" stroke="#fff" stroke-width="2.4" stroke-linecap="round" />
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" stroke="#5b6b80" stroke-width="2" stroke-linecap="round" />
             </svg>
           </button>
           <input ref="fileRef" type="file" multiple style="display:none" @change="onPickFiles">
