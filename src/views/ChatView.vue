@@ -50,6 +50,10 @@ async function followScroll(force = false) {
   await nextTick()
   const box = boxRef.value
   if (box) box.scrollTop = box.scrollHeight
+  /* 流式输出时，让每个进行中的框框 body 也滚到底，实时看到最新文字 */
+  box?.querySelectorAll('.fast-col .fast-body').forEach(el => {
+    el.scrollTop = el.scrollHeight
+  })
 }
 watch(() => state.liveCols.map((c: any) => c.text).join('|'), () => followScroll())
 function onScroll() {
