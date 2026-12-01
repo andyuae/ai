@@ -123,9 +123,7 @@ input, textarea, select, button, optgroup {
 .t-title {
   font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-/* 标签前的小 favicon（Chrome 原生标签样式） */
-.t-fav { width: 16px; height: 16px; border-radius: 3px; flex: none }
-.s-tab.current .t-title { font-weight: 600 }
+.s-tab.current .t-title { font-weight: 400 }
 .st { font-style: normal; font-size: 11px; color: #b8860b }
 .s-tab.current .st { color: #b8860b }
 .del-x {

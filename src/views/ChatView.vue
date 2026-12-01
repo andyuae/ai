@@ -144,7 +144,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
           <div class="s-tab" :class="{ current: c.id === state.currentConvId }"
             :title="c.title"
             @click="store.openConversation(c.id)">
-            <img class="t-fav" :src="'./favicon.svg'" alt="" aria-hidden="true">
             <span class="t-title">{{ c.title }}<i v-if="c.status === 'stopped'" class="st">（已停止）</i></span>
             <el-icon class="del-x" title="删除此会话" @click.stop="store.deleteConversation(c.id)"><Close /></el-icon>
           </div>
