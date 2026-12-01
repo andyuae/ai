@@ -140,18 +140,24 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
     <!-- 单行工具栏：Chrome 式标签栏 + 右侧状态与设置 -->
     <nav class="session-bar">
       <div class="session-tabs">
-        <div v-for="c in state.conversations" :key="c.id"
-          class="s-tab" :class="{ current: c.id === state.currentConvId }"
-          :title="c.title"
-          @click="store.openConversation(c.id)">
-          <img class="t-fav" :src="'./favicon.svg'" alt="" aria-hidden="true">
-          <span class="t-title">{{ c.title }}<i v-if="c.status === 'stopped'" class="st">（已停止）</i></span>
-          <el-icon class="del-x" title="删除此会话" @click.stop="store.deleteConversation(c.id)"><Close /></el-icon>
-        </div>
-        <div v-if="!state.conversations.length" class="empty-tip">暂无历史会话，点右侧「＋」新建</div>
+        <template v-for="c in state.conversations" :key="c.id">
+          <div class="s-tab" :class="{ current: c.id === state.currentConvId }"
+            :title="c.title"
+            @click="store.openConversation(c.id)">
+            <img class="t-fav" :src="'./favicon.svg'" alt="" aria-hidden="true">
+            <span class="t-title">{{ c.title }}<i v-if="c.status === 'stopped'" class="st">（已停止）</i></span>
+            <el-icon class="del-x" title="删除此会话" @click.stop="store.deleteConversation(c.id)"><Close /></el-icon>
+          </div>
+          <!-- 新建：加号紧贴当前选中标签右侧（Chrome 原生式） -->
+          <button v-if="c.id === state.currentConvId" class="tab-new" title="新建会话" @click="store.newDraft()">
+            <el-icon :size="16"><Plus /></el-icon>
+          </button>
+        </template>
+        <button v-if="!state.conversations.length" class="tab-new" title="新建会话" @click="store.newDraft()">
+          <el-icon :size="16"><Plus /></el-icon>
+        </button>
+        <div v-if="!state.conversations.length" class="empty-tip">暂无历史会话，点「＋」新建</div>
       </div>
-
-      <button class="tab-new" title="新建会话" @click="store.newDraft()"><el-icon :size="16"><Plus /></el-icon></button>
 
       <div class="bar-right">
         <span v-if="state.discussing" class="live-pill"><i></i>回答中</span>

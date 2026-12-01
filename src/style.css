@@ -140,7 +140,7 @@ input, textarea, select, button, optgroup {
 
 /* Chrome 式「+」新建标签页按钮：纯黑加号，无背景框 */
 .tab-new {
-  flex: none; width: 28px; height: 28px; margin: 0 3px 5px 0;
+  flex: none; width: 28px; height: 28px; margin: 0 2px 5px 0;
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; border: none; border-radius: 6px; outline: none;
   color: #1f2d3d; background: transparent;
