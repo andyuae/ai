@@ -29,6 +29,9 @@ const state = reactive({
   conversations: [] as Conversation[],
   currentConvId: null as number | null,
   currentMessages: [] as DbMessage[],
+  /** 草稿 tab：点 + 新建的空白选项卡（负数 id），发消息才落库成真实会话 */
+  drafts: [] as number[],
+  activeDraftId: null as number | null,
   /* 回收站：已删除但还没彻底删掉的会话（30 天保留期） */
   trash: [] as Conversation[],
   trashBusy: false,
@@ -693,6 +696,8 @@ async function logout() {
   state.currentConvId = null
   state.currentMessages = []
   state.liveCols = []
+  state.drafts = []
+  state.activeDraftId = null
   resetSecretary()
 }
 
@@ -909,8 +914,13 @@ async function loadUsage(monthOffset = 0): Promise<UsageMatrix> {
 }
 
 /* ================= 会话 ================= */
+let draftSeq = 0
 async function newDraft() {
   if (state.discussing) { ElMessage.warning('当前回答进行中，请先点击"停止"'); return }
+  /* 生成新的草稿 tab（负数 id 递减，保证唯一） */
+  const id = -1 - (draftSeq++)
+  state.drafts.push(id)
+  state.activeDraftId = id
   state.currentConvId = null
   state.currentMessages = []
   state.liveCols = []
@@ -920,11 +930,49 @@ async function newDraft() {
   resetSecretary()
 }
 
+/* 切换到某个草稿 tab */
+async function activateDraft(id: number) {
+  if (state.discussing) { ElMessage.warning('当前回答进行中，请先点击"停止"'); return }
+  state.activeDraftId = id
+  state.currentConvId = null
+  state.currentMessages = []
+  state.liveCols = []
+  state.chatTitle = '新对话'
+  state.inputText = ''
+  state.attachments = []
+  resetSecretary()
+}
+
+/* 关闭草稿 tab：仅前端移除，不影响数据库。若关闭的是当前激活的，切到相邻 tab */
+function closeDraft(id: number) {
+  const idx = state.drafts.indexOf(id)
+  if (idx < 0) return
+  state.drafts.splice(idx, 1)
+  if (state.activeDraftId === id) {
+    state.activeDraftId = null
+    state.currentConvId = null
+    state.currentMessages = []
+    state.liveCols = []
+    state.chatTitle = '新对话'
+    state.inputText = ''
+    state.attachments = []
+    resetSecretary()
+    /* 优先切到相邻草稿（左优先），否则回到最新真实会话 */
+    const nextDraft = state.drafts[idx - 1] ?? state.drafts[idx] ?? null
+    if (nextDraft != null) {
+      state.activeDraftId = nextDraft
+    } else if (state.conversations.length) {
+      openConversation(state.conversations[0].id)
+    }
+  }
+}
+
 async function openConversation(id: number) {
   if (state.discussing) { ElMessage.warning('当前回答进行中，请先点击"停止"'); return }
   const { data, error } = await sb.from('messages').select('*').eq('conversation_id', id).order('id')
   if (error) dbErr('读取历史消息', error)
   state.currentConvId = id
+  state.activeDraftId = null
   state.currentMessages = data as any
   state.liveCols = []
   resetSecretary()
@@ -1063,6 +1111,11 @@ async function send() {
       }).select('id').single()
       if (error) dbErr('创建会话', error)
       state.currentConvId = data.id
+      /* 草稿 tab 已转正成真实会话，从草稿列表里移除 */
+      if (state.activeDraftId != null) {
+        state.drafts = state.drafts.filter(d => d !== state.activeDraftId)
+        state.activeDraftId = null
+      }
       await loadConversations()
     } else {
       await sb.from('conversations').update({
@@ -1215,6 +1268,7 @@ export const store = {
   saveProviderKey, saveBaseUrl, testProvider, fetchModelList, toggleProvider, setSelModels, loadUsage,
   testAllProviders,
   loadConversations, openConversation, deleteConversation, deleteCurrent, newDraft, exportCurrent,
+  activateDraft, closeDraft,
   loadTrash, restoreConversation, purgeConversation,
   send, stopAnswer, retryOne, addFiles, removeAttachment, editResend,
   loadInsights, openInsightEditor, closeInsightEditor, draftInsight, saveInsight, deleteInsight,

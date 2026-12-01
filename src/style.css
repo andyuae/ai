@@ -128,12 +128,15 @@ input, textarea, select, button, optgroup {
 .s-tab.current .st { color: #b8860b }
 .del-x {
   position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
-  color: #94a3b8; cursor: pointer; display: none;
-  background: rgba(0, 0, 0, .06); border-radius: 50%;
+  width: 16px; height: 16px;
+  color: #94a3b8; cursor: pointer; display: inline-flex;
+  align-items: center; justify-content: center;
+  border-radius: 50%;
+  transition: color .15s, background .15s;
 }
-.s-tab.current .del-x { color: #94a3b8; background: #eef1f6 }
-.s-tab:hover .del-x { display: inline-flex }
-.del-x:hover { color: #d64541 }
+.s-tab.current .del-x { color: #94a3b8 }
+.s-tab:hover .del-x { color: #64748b; background: rgba(0, 0, 0, .07) }
+.del-x:hover { color: #d64541; background: rgba(214, 69, 65, .12) }
 .empty-tip { font-size: 12px; color: #8a97a8; padding: 8px 6px 10px }
 
 /* Chrome 式「+」新建标签页按钮：纯黑加号，无背景框 */

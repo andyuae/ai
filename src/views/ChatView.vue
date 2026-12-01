@@ -140,26 +140,31 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
     <!-- 单行工具栏：Chrome 式标签栏 + 右侧状态与设置 -->
     <nav class="session-bar">
       <div class="session-tabs">
-        <template v-for="c in state.conversations" :key="c.id">
+        <!-- 真实会话 tab -->
+        <template v-for="c in state.conversations" :key="'c' + c.id">
           <div class="s-tab" :class="{ current: c.id === state.currentConvId }"
             :title="c.title"
             @click="store.openConversation(c.id)">
             <span class="t-title">{{ c.title }}<i v-if="c.status === 'stopped'" class="st">（已停止）</i></span>
             <el-icon class="del-x" title="删除此会话" @click.stop="store.deleteConversation(c.id)"><Close /></el-icon>
           </div>
-          <!-- 新建：加号紧贴当前选中标签右侧（Chrome 原生式） -->
           <button v-if="c.id === state.currentConvId" class="tab-new" title="新建会话" @click="store.newDraft()">
             <el-icon :size="16"><Plus /></el-icon>
           </button>
         </template>
 
-        <!-- 空白新会话选项卡：点 + 后立即出现，发消息才落库（Chrome 原生式） -->
-        <div v-if="state.currentConvId === null" class="s-tab current" title="新会话">
-          <span class="t-title">新对话</span>
-        </div>
-        <button v-if="state.currentConvId === null" class="tab-new" title="新建会话" @click="store.newDraft()">
-          <el-icon :size="16"><Plus /></el-icon>
-        </button>
+        <!-- 草稿 tab（点 + 新建的空白选项卡，发消息才落库） -->
+        <template v-for="d in state.drafts" :key="'d' + d">
+          <div class="s-tab" :class="{ current: d === state.activeDraftId }"
+            title="新会话"
+            @click="store.activateDraft(d)">
+            <span class="t-title">新对话</span>
+            <el-icon class="del-x" title="关闭此选项卡" @click.stop="store.closeDraft(d)"><Close /></el-icon>
+          </div>
+          <button v-if="d === state.activeDraftId" class="tab-new" title="新建会话" @click="store.newDraft()">
+            <el-icon :size="16"><Plus /></el-icon>
+          </button>
+        </template>
       </div>
 
       <div class="bar-right">
