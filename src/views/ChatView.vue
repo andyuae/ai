@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { Close, Setting } from '@element-plus/icons-vue'
+import { Close, Setting, Plus } from '@element-plus/icons-vue'
 import { store, orderOf } from '../store'
 import { userBubbleHtml, parseAtts } from '../lib/atts'
 import { isSafetyBlock } from '../lib/ai'
@@ -131,21 +131,20 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
 <template>
   <div class="chat-layout">
-    <!-- 单行工具栏：新建 + 书签式会话栏 + 右侧状态与设置 -->
+    <!-- 单行工具栏：Chrome 式标签栏 + 右侧状态与设置 -->
     <nav class="session-bar">
-      <button class="new-conv" @click="store.newDraft()"><span class="plus">＋</span>新建</button>
-
       <div class="session-tabs">
         <div v-for="c in state.conversations" :key="c.id"
           class="s-tab" :class="{ current: c.id === state.currentConvId }"
           :title="c.title"
           @click="store.openConversation(c.id)">
           <span class="t-title">{{ c.title }}<i v-if="c.status === 'stopped'" class="st">（已停止）</i></span>
-          <span class="t-time">{{ c.updated_at ? new Date(c.updated_at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' }}</span>
           <el-icon class="del-x" title="删除此会话" @click.stop="store.deleteConversation(c.id)"><Close /></el-icon>
         </div>
-        <div v-if="!state.conversations.length" class="empty-tip">暂无历史会话，点「＋ 新建」开始</div>
+        <div v-if="!state.conversations.length" class="empty-tip">暂无历史会话，点右侧「＋」新建</div>
       </div>
+
+      <button class="tab-new" title="新建会话" @click="store.newDraft()"><el-icon :size="16"><Plus /></el-icon></button>
 
       <div class="bar-right">
         <span v-if="state.discussing" class="live-pill"><i></i>回答中</span>
