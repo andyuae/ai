@@ -146,9 +146,7 @@ input, textarea, select, button, optgroup {
 .messages {
   flex: 1; overflow-y: auto; overflow-x: hidden; min-width: 0;
   padding: 16px 16px 8px;
-  background:
-    radial-gradient(1000px 400px at 85% -5%, rgba(47, 107, 255, .06), transparent 60%),
-    #eef1f6;
+  background: #eaf6ee;
 }
 
 /* 用户消息气泡 */
