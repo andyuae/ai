@@ -32,6 +32,11 @@ export interface ProviderMeta {
   oversea?: boolean
   visionModel?: string
   visionModels?: string[]
+  /** 采样/思考强度控件类型：
+   *  'effort'      → DeepSeek 类：思考强度档位 low/high/max（字段 reasoning_effort）
+   *  'temperature' → 其他家：传统温度 0~2（字段 temperature）
+   *  缺省时该家不显示「热度」控件 */
+  temp?: 'effort' | 'temperature'
 }
 
 export const PROVIDERS: Record<string, ProviderMeta> = {
@@ -46,7 +51,8 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
     },
     price: { in: 2, out: 8 },
     visionModel: 'deepseek-v4-flash-vision-exp',
-    visionModels: ['deepseek-v4-flash-vision-exp']
+    visionModels: ['deepseek-v4-flash-vision-exp'],
+    temp: 'effort'
   },
   kimi: {
     name: 'Kimi',
@@ -59,7 +65,8 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
     },
     price: { in: 4, out: 21 },
     visionModel: 'kimi-k3.1-pro',
-    visionModels: ['kimi-k3.1-pro', 'kimi-k3']
+    visionModels: ['kimi-k3.1-pro', 'kimi-k3'],
+    temp: 'temperature'
   },
   openai: {
     name: 'ChatGPT',
@@ -68,7 +75,8 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
     modelLabel: { 'gpt-5.6': 'GPT-5.6', 'gpt-5.6-mini': 'GPT-5.6 mini（快）', 'gpt-4o': 'GPT-4o' },
     price: { in: 20, out: 80 },
     visionModel: 'gpt-5.6',
-    visionModels: ['gpt-5.6', 'gpt-5.6-mini', 'gpt-4o']
+    visionModels: ['gpt-5.6', 'gpt-5.6-mini', 'gpt-4o'],
+    temp: 'temperature'
   },
   gemini: {
     name: 'Gemini',
@@ -81,7 +89,8 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
     },
     price: { in: 10, out: 40 },
     visionModel: 'gemini-3.6-flash',
-    visionModels: ['gemini-3.6-pro', 'gemini-3.6-flash', 'gemini-2.5-flash']
+    visionModels: ['gemini-3.6-pro', 'gemini-3.6-flash', 'gemini-2.5-flash'],
+    temp: 'temperature'
   },
   anthropic: {
     name: 'Anthropic',
@@ -95,7 +104,8 @@ export const PROVIDERS: Record<string, ProviderMeta> = {
     },
     price: { in: 22, out: 110 },
     visionModel: 'claude-sonnet-4-6',
-    visionModels: ['claude-opus-4-6', 'claude-sonnet-4-6', 'claude-haiku-4-5']
+    visionModels: ['claude-opus-4-6', 'claude-sonnet-4-6', 'claude-haiku-4-5'],
+    temp: 'temperature'
   }
 }
 

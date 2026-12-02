@@ -245,6 +245,25 @@ async function saveBase(key: string) {
 function onModelChange(key: string, checked: string[]) {
   store.setSelModels(key, checked || [])
 }
+
+/* ===== 热度 / 思考强度 ===== */
+function tempVal(provider: string, model: string): string | number | undefined {
+  return store.tempOf(provider, model)
+}
+/* 温度型：读数值（未设置返回默认 1.0，滑条仍可拖） */
+function numTemp(provider: string, model: string): number {
+  const v = tempVal(provider, model)
+  return typeof v === 'number' ? v : 1.0
+}
+/* 温度型：显示文案（未设置显示「默认」） */
+function tempLabel(provider: string, model: string): string {
+  const v = tempVal(provider, model)
+  return typeof v === 'number' ? v.toFixed(1) : '默认'
+}
+/* 变更即保存到数据库 */
+async function onTempChange(provider: string, model: string, v: string | number | null) {
+  await store.saveModelTemp(provider, model, v)
+}
 </script>
 
 <template>
@@ -298,6 +317,28 @@ function onModelChange(key: string, checked: string[]) {
               {{ p.modelLabel[m] || m }}
             </el-checkbox>
           </el-checkbox-group>
+          <!-- 热度/思考强度：按模型粒度保存 -->
+          <div v-if="p.temp" class="temp-checks">
+            <div class="mc-title muted small">
+              {{ p.temp === 'effort' ? '思考强度' : '热度（temperature）' }}
+              <span class="muted">（每个模型单独设置，空 = 用服务商默认）</span>
+            </div>
+            <div v-for="m in p.models" :key="'t' + m" class="temp-row">
+              <span class="temp-model">{{ p.modelLabel[m] || m }}</span>
+              <el-select v-if="p.temp === 'effort'" :model-value="tempVal(p.key, m)" size="small"
+                style="width:140px" clearable placeholder="默认"
+                @change="(v: any) => onTempChange(p.key, m, v)">
+                <el-option label="low（轻思考）" value="low" />
+                <el-option label="high（标准，默认）" value="high" />
+                <el-option label="max（深度思考）" value="max" />
+              </el-select>
+              <div v-else class="temp-slider">
+                <el-slider :model-value="numTemp(p.key, m)" size="small" :min="0" :max="2" :step="0.1"
+                  style="width:180px" @change="(v: any) => onTempChange(p.key, m, v)" />
+                <span class="temp-num">{{ tempLabel(p.key, m) }}</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
