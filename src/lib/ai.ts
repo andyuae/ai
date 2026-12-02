@@ -195,7 +195,12 @@ export function buildMessages(
     : lang === 'zh'
       ? '【回答语言】用中文回答——用户这条消息用的是中文（简体回简体，繁体回繁体）。若用户改用英文或其它语言提问，就跟着切换；不要因为参考材料是英文就改答英文。'
       : '【回答语言】用与用户这条消息相同的语言回答；Always answer in the same language the user used in their latest message.'
-  const sys = `你是用户的 AI 助手 ${meta.name}（当前模型：${model}）。用户把同一条消息同时发给了多个 AI 助手，各 AI 彼此独立作答、互相看不到对方的回答。请独立、直接地回答用户，条理清晰。${langRule}若消息带有图片或文件附件，请结合附件内容回答（图片请先准确描述你看到的内容，再作分析）。`
+  /* 当前时间锚点：让模型知道"今天"是几号几点，避免用过时（如 2024 年）的资料 */
+  const now = new Date()
+  const timeAnchor = `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}（星期${['日', '一', '二', '三', '四', '五', '六'][now.getDay()]}）`
+  const sys = `你是用户的 AI 助手 ${meta.name}（当前模型：${model}）。用户把同一条消息同时发给了多个 AI 助手，各 AI 彼此独立作答、互相看不到对方的回答。请独立、直接地回答用户，条理清晰。${langRule}若消息带有图片或文件附件，请结合附件内容回答（图片请先准确描述你看到的内容，再作分析）。
+
+【当前日期时间】现在是 ${timeAnchor}。凡是涉及"现在/今天/最近/最新/今年/目前"等信息的问题，请以这个时间为准，只采用该时间点之前可获得的、最新的资料；如果信息可能已经过时，请主动说明资料的时效性，不要拿明显过时的旧数据（比如更早年份的）冒充最新。`
   const msgs: ChatMsg[] = [{ role: 'system', content: sys }]
   const hist = history.slice(0, -1).slice(-30)
 
@@ -318,23 +323,34 @@ export async function callAI(opts: {
     }
   }
 
-  /* 始终联网：先查实时资料注入系统提示；失败不阻塞回答 */
-  try {
+  /* 始终联网：每次回答前先查实时资料注入系统提示；搜索失败也不静默，照样标注出来 */
+  {
     let q = String(lastUserText(messages)).replace(/\s+/g, ' ').trim().slice(0, 100)
     /* 只发了图、没写字时不做无意义的联网搜索 */
-    if (!noSearch && q && deepseekApiKey && !/^（见(附件|图片)）$/.test(q)) {
-      const results = await deepseekWebSearch(q, deepseekApiKey, signal)
-      if (results && results.length) {
-        const today = new Date().toLocaleDateString('zh-CN')
-        const block = `\n\n【${today} 实时网络搜索结果（供参考，请结合这些最新资料回答；引用时注明来源）】\n`
-          + results.map((r: any) => `• ${r.title}${r.site ? '（' + r.site + '）' : ''}${r.date ? ' ' + r.date : ''}\n  ${r.url}\n  ${r.summary || ''}`).join('\n')
+    const shouldSearch = !noSearch && q && !/^（见(附件|图片)）$/.test(q)
+    if (shouldSearch && deepseekApiKey) {
+      try {
+        const results = await deepseekWebSearch(q, deepseekApiKey, signal)
+        if (results && results.length) {
+          const now = new Date()
+          const ts = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+          const block = `\n\n【${ts} 实时联网搜索结果（这是当前最新资料，请以它为准回答；引用时注明来源与发布日期；若某条结果明显过时，请说明）】\n`
+            + results.map((r: any) => `• ${r.title}${r.site ? '（' + r.site + '）' : ''}${r.date ? ' ' + r.date : ''}\n  ${r.url}\n  ${r.summary || ''}`).join('\n')
+          messages = messages.slice()
+          const sysIdx = messages.findIndex(m => m.role === 'system')
+          if (sysIdx >= 0) messages[sysIdx] = { ...messages[sysIdx], content: messages[sysIdx].content + block }
+          else messages = [{ role: 'system', content: block.trim() }, ...messages]
+        }
+      } catch {
+        /* 搜索失败：明确告知模型"未能联网"，避免它假装自己查到了最新资料 */
         messages = messages.slice()
         const sysIdx = messages.findIndex(m => m.role === 'system')
-        if (sysIdx >= 0) messages[sysIdx] = { ...messages[sysIdx], content: messages[sysIdx].content + block }
-        else messages = [{ role: 'system', content: block.trim() }, ...messages]
+        const warn = '\n\n【联网搜索失败】本次未能获取实时网络资料，请基于你的知识回答，并明确告知用户"本次未能联网核实最新信息"。'
+        if (sysIdx >= 0) messages[sysIdx] = { ...messages[sysIdx], content: messages[sysIdx].content + warn }
+        else messages = [{ role: 'system', content: warn.trim() }, ...messages]
       }
     }
-  } catch { /* 搜索失败不影响正常回答 */ }
+  }
 
   const send = () => streamChatOnce({ baseUrl, apiKey, model, messages, onDelta, signal, temperature, reasoningEffort })
   let r: Awaited<ReturnType<typeof send>>
