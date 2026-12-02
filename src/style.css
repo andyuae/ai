@@ -416,32 +416,32 @@ input, textarea, select, button, optgroup {
 .settings-main { flex: 1; min-width: 0 }
 .back-link { margin-bottom: 10px }
 .settings-card {
-  background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px;
+  background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin-bottom: 14px;
   box-shadow: 0 3px 12px rgba(20, 40, 80, .05);
 }
 .settings-card h2 {
-  font-size: 16px; margin-bottom: 6px; padding-left: 10px; position: relative;
+  font-size: 15px; margin-bottom: 4px; padding-left: 10px; position: relative;
 }
 .settings-card h2::before {
   content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
   width: 4px; height: 16px; border-radius: 2px;
   background: linear-gradient(180deg, var(--navy-3), var(--el-color-primary));
 }
-.settings-card .sub { color: var(--muted); font-size: 12px; margin-bottom: 10px }
-.prov-block { border-bottom: 1px dashed var(--line); padding: 8px 0 }
+.settings-card .sub { color: var(--muted); font-size: 12px; margin-bottom: 6px }
+.prov-block { border-bottom: 1px dashed var(--line); padding: 6px 0 }
 .prov-block:last-child { border-bottom: none }
-.prov-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px }
+.prov-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px }
 .api-name { font-weight: 600; font-size: 14px }
 .prov-row { display: flex; gap: 8px; align-items: center }
 .prov-row .el-input { flex: 1 }
-.sub-row { margin-top: 6px }
-.test-result { font-size: 12px; margin-top: 6px }
+.sub-row { margin-top: 4px }
+.test-result { font-size: 12px; margin-top: 4px }
 .test-result.ok { color: #18a05e }
 .test-result.fail { color: #d64541 }
 /* 模型勾选列表：每个模型一行（勾选 + 热度内联），紧凑 */
-.model-checks { margin-top: 8px; padding: 6px 10px; background: #f8fafd; border: 1px solid #eef1f6; border-radius: 8px }
-.model-line { display: flex; align-items: center; gap: 12px; padding: 1px 0; min-height: 28px }
-.model-checks .mc-item { height: 24px; margin-right: 0; flex: none; min-width: 170px }
+.model-checks { margin-top: 6px; padding: 4px 10px; background: #f8fafd; border: 1px solid #eef1f6; border-radius: 8px }
+.model-line { display: flex; align-items: center; gap: 12px; padding: 0; min-height: 26px }
+.model-checks .mc-item { height: 22px; margin-right: 0; flex: none; min-width: 170px }
 .model-checks .mc-item :deep(.el-checkbox__label) { font-size: 12.5px }
 /* 热度 / 思考强度（内联在模型行里） */
 .temp-slider { display: flex; align-items: center; gap: 10px; flex: 1; max-width: 420px }
@@ -449,6 +449,13 @@ input, textarea, select, button, optgroup {
 .temp-num { flex: none; min-width: 42px; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
 .switch-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0 }
 /* 用量统计表格（模型 × 日期） */
+.usage-cards { display: flex; gap: 12px; margin-bottom: 12px }
+.uc-card {
+  flex: 1; background: #fff; border: 1px solid #eef1f5; border-radius: 10px;
+  padding: 12px 16px; display: flex; flex-direction: column; gap: 4px;
+}
+.uc-card .uc-label { font-size: 12px; color: var(--muted) }
+.uc-card .uc-val { font-size: 24px; font-weight: 700; color: #26303a; font-variant-numeric: tabular-nums }
 .usage-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px }
 .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px }
 .test-all-btn { flex-shrink: 0; font-weight: 600 }
@@ -466,6 +473,7 @@ input, textarea, select, button, optgroup {
   padding: 7px 9px; white-space: nowrap; border-bottom: 1px solid #f0f2f5; text-align: center;
 }
 .usage-table thead th { background: #f7f9fc; color: var(--muted); font-weight: 500; font-size: 11px }
+.usage-table thead th.today { color: var(--el-color-primary); font-weight: 700 }
 .usage-table td.empty { color: #c8ced6 }
 .usage-table tbody tr:hover td { background: #f5f8ff }
 .usage-table .uc-model {
@@ -473,10 +481,18 @@ input, textarea, select, button, optgroup {
   min-width: 168px; max-width: 210px; overflow: hidden; text-overflow: ellipsis;
   background: #fff; border-right: 1px solid #eef1f5;
 }
+/* 最右侧「合计」列：加粗 + 浅底 */
+.usage-table .uc-total {
+  position: sticky; right: 0; z-index: 1; font-weight: 600;
+  background: #fafbfd; border-left: 1px solid #eef1f5; color: #26303a;
+}
+.usage-table thead .uc-total { background: #f7f9fc; z-index: 2; color: #3a4654 }
+.usage-table tbody tr:hover .uc-total { background: #f5f8ff }
 .usage-table thead .uc-model { background: #f7f9fc; z-index: 2 }
 .usage-table tbody tr:hover .uc-model { background: #f5f8ff }
 .usage-table tfoot td { background: #f4f7fb; font-weight: 600; border-top: 1px solid var(--line) }
 .usage-table tfoot .uc-model { background: #f4f7fb }
+.usage-table tfoot .uc-total { background: #eef3fb; font-weight: 700 }
 .usage-foot { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: right }
 
 /* ===== 用户管理（仅超管）===== */

@@ -15,6 +15,8 @@ const usage = ref<UsageMatrix | null>(null)
 const usageLoading = ref(true)
 const usageErr = ref('')
 const monthOffset = ref(0)
+/* 今天几号（用于表格里高亮今天这一列；只在浏览本月时有意义） */
+const todayDay = new Date().getDate()
 
 /* 小秘书用哪家的哪个模型做总结 */
 const secProvider = ref('')
@@ -412,6 +414,12 @@ function syncTempDrafts() {
           <button class="m-btn" title="下一个月" :disabled="monthOffset >= 0" @click="shiftMonth(1)">›</button>
         </div>
       </div>
+      <!-- 三张统计卡片 -->
+      <div class="usage-cards">
+        <div class="uc-card"><div class="uc-label">本月 tokens</div><div class="uc-val">{{ usage?.totals.tokens.toLocaleString('zh-CN') ?? '—' }}</div></div>
+        <div class="uc-card"><div class="uc-label">预计花费</div><div class="uc-val">¥{{ usage?.totals.cost.toFixed(2) ?? '—' }}</div></div>
+        <div class="uc-card"><div class="uc-label">参与模型</div><div class="uc-val">{{ usage?.rows.length ?? 0 }}</div></div>
+      </div>
       <div v-if="usageLoading" class="muted">加载中……</div>
       <div v-else-if="usageErr" class="muted">{{ usageErr }}</div>
       <div v-else-if="!usage || !usage.rows.length" class="muted">该月暂无调用记录</div>
@@ -420,25 +428,28 @@ function syncTempDrafts() {
           <thead>
             <tr>
               <th class="uc-model">模型 \ 日期</th>
-              <th v-for="d in usage.days" :key="d">{{ d }}</th>
+              <th v-for="d in usage.days" :key="d" :class="{ today: d === todayDay }">{{ d }}</th>
+              <th class="uc-total">合计</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="r in usage.rows" :key="r.key">
               <td class="uc-model" :title="r.label">{{ r.label }}</td>
               <td v-for="d in usage.days" :key="d" :class="{ empty: !r.cells[d] }">{{ cellText(r.cells[d]) }}</td>
+              <td class="uc-total">{{ cellText({ tokens: r.tokens, cost: r.cost }) }}</td>
             </tr>
           </tbody>
           <tfoot>
             <tr>
-              <td class="uc-model">合计</td>
+              <td class="uc-model">总计（全部 AI）</td>
               <td v-for="d in usage.days" :key="d" :class="{ empty: !usage.totals.cells[d] }">{{ cellText(usage.totals.cells[d]) }}</td>
+              <td class="uc-total">{{ cellText({ tokens: usage.totals.tokens, cost: usage.totals.cost }) }}</td>
             </tr>
           </tfoot>
         </table>
       </div>
       <div v-if="usage && usage.rows.length" class="usage-foot">
-        本月共 {{ usage.totals.tokens.toLocaleString('zh-CN') }} tokens，预计花费 ¥{{ usage.totals.cost.toFixed(2) }}
+        数据来自各家 AI 接口返回的 token 统计，费用按所配价格估算，仅供参考。
       </div>
     </div>
 
