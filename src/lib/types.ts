@@ -24,6 +24,8 @@ export interface DbMessage {
   tokens: number
   status: string
   created_at?: string
+  /** 本次回答的联网状态（仅内存，不落库；刷新后丢失） */
+  netStatus?: NetStatus
 }
 
 export interface ProviderState {
@@ -46,7 +48,12 @@ export interface LiveCol {
   state: 'running' | 'done' | 'error'
   error?: string
   note?: string        // 例如"图片由 Gemini 转述"
+  /** 联网状态：'searching' 搜索中 | 'connected' 已联网 | 'empty' 未搜到 | 'fallback' 后备搜索 | 'fallback_ok' 后备已补 | 'fallback_fail' 后备失败 | '' 未涉及联网 */
+  netStatus?: NetStatus
 }
+
+/** 联网状态枚举（每家 AI 独立记录） */
+export type NetStatus = 'searching' | 'connected' | 'empty' | 'fallback' | 'fallback_ok' | 'fallback_fail' | ''
 
 export interface SettingsData {
   default_participants?: unknown[]

@@ -2,7 +2,7 @@ import { reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { sb, authApi } from './lib/db'
 import { PROVIDERS, KEY_PREFIX_HINT } from './config'
-import type { Conversation, DbMessage, LiveCol, ProviderState, SettingsData, Attachment, Insight, SharedInsight, Minute } from './lib/types'
+import type { Conversation, DbMessage, LiveCol, ProviderState, SettingsData, Attachment, Insight, SharedInsight, Minute, NetStatus } from './lib/types'
 import { serializeAtts, parseAtts, processFile, ATT_COUNT_MAX } from './lib/atts'
 import { siteUrl } from './lib/url'
 import { buildMessages, callAI, testProviderModel, friendlyTestError, fetchModels, pickVisionModel, describeImages, isSafetyBlock, buildInsightMessages, parseInsightJson, buildMinuteMessages, parseMinuteJson, detectReplyLang } from './lib/ai'
@@ -114,7 +114,8 @@ function dbErr(op: string, error: any): never {
 function callOne(
   p: { provider: string; model: string },
   history: DbMessage[], text: string, atts: Attachment[],
-  onDelta: (d: string, all: string) => void, signal: AbortSignal
+  onDelta: (d: string, all: string) => void, signal: AbortSignal,
+  onNetStatus?: (s: NetStatus) => void
 ) {
   const prov = providerOf(p.provider)!
   /* 读该模型的热度/思考强度设置：按 provider 类型区分字段 */
@@ -144,7 +145,7 @@ function callOne(
       })
       return { text: desc, by: helper.name }
     },
-    onDelta, signal
+    onDelta, onNetStatus, signal
   })
 }
 
@@ -1169,11 +1170,12 @@ async function send() {
     await Promise.all(participants.map(async (p, i) => {
       const col = state.liveCols[i]
       try {
-        const { content, usage, model: usedModel, note } = await callOne(
+        const { content, usage, model: usedModel, note, netStatus } = await callOne(
           { provider: p.provider, model: p.model },
           historySnapshot, text, atts,
           (_d, all) => { col.text = all },
-          aborters[i].signal
+          aborters[i].signal,
+          (s) => { col.netStatus = s }
         )
         col.text = content
         /* 带图时可能换用视觉模型：表头显示实际用的模型，避免"表头与报错对不上" */
@@ -1184,7 +1186,7 @@ async function send() {
           conversation_id: state.currentConvId!, sender: 'assistant',
           provider: p.provider, model: usedModel, content, tokens: usage.ct
         })
-        finished.push({ id, conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: usedModel, content, tokens: usage.ct, status: 'done' })
+        finished.push({ id, conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: usedModel, content, tokens: usage.ct, status: 'done', netStatus })
         logUsage(p.provider, usedModel, usage)
       } catch (e: any) {
         const aborted = e?.name === 'AbortError' || state.stopFlag
@@ -1336,11 +1338,12 @@ async function editAndResend(msgId: number, newText: string) {
     await Promise.all(participants.map(async (p, i) => {
       const col = state.liveCols[i]
       try {
-        const { content, usage, model: usedModel, note } = await callOne(
+        const { content, usage, model: usedModel, note, netStatus } = await callOne(
           { provider: p.provider, model: p.model },
           historySnapshot, text, atts,
           (_d, all) => { col.text = all },
-          aborters[i].signal
+          aborters[i].signal,
+          (s) => { col.netStatus = s }
         )
         col.text = content
         col.model = usedModel
@@ -1350,7 +1353,7 @@ async function editAndResend(msgId: number, newText: string) {
           conversation_id: state.currentConvId!, sender: 'assistant',
           provider: p.provider, model: usedModel, content, tokens: usage.ct
         })
-        finished.push({ id, conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: usedModel, content, tokens: usage.ct, status: 'done' })
+        finished.push({ id, conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: usedModel, content, tokens: usage.ct, status: 'done', netStatus })
         logUsage(p.provider, usedModel, usage)
       } catch (e: any) {
         const aborted = e?.name === 'AbortError' || state.stopFlag

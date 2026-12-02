@@ -79,6 +79,19 @@ function provLabel(provider: string | undefined, model?: string) {
   return p?.modelLabel?.[model] || model
 }
 
+/* 联网状态 → 中文文案 + 样式 */
+const NET_LABEL: Record<string, string> = {
+  searching: '搜索中', connected: '已联网', empty: '未搜到',
+  fallback: '后备搜索', fallback_ok: '后备已补', fallback_fail: '后备失败'
+}
+function netLabel(s?: string) { return s ? NET_LABEL[s] || '' : '' }
+function netClass(s?: string) {
+  if (!s) return ''
+  if (s === 'connected' || s === 'fallback_ok') return 'net-ok'
+  if (s === 'fallback_fail' || s === 'empty') return 'net-bad'
+  return 'net-ing'
+}
+
 /* 自动跟随滚动 */
 async function followScroll(force = false) {
   if (!streamFollow && !force) return
@@ -260,6 +273,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
                 <div v-else class="md" v-html="mdToHtml(m.content)"></div>
               </div>
               <div class="fast-foot">
+                <span v-if="netLabel(m.netStatus)" class="net-status" :class="netClass(m.netStatus)">网 {{ netLabel(m.netStatus) }}</span>
                 <button class="fast-copy" @click="copyAi(m.content, $event)">复制</button>
                 <button v-if="m.status === 'error' && !state.discussing && !isSafetyBlock(m.content)" class="fast-copy retry"
                   title="只重试这一家" @click="store.retryOne(m)">重试</button>
@@ -287,6 +301,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
               <span v-else class="typing"><i></i><i></i><i></i></span>
             </div>
             <div class="fast-foot">
+              <span v-if="netLabel(c.netStatus)" class="net-status" :class="netClass(c.netStatus)">网 {{ netLabel(c.netStatus) }}</span>
               <button class="fast-copy" @click="copyAi(c.text, $event)">复制</button>
             </div>
           </div>

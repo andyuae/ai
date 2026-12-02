@@ -1,4 +1,4 @@
-import type { Attachment, ChatMsg, Minute } from './types'
+import type { Attachment, ChatMsg, Minute, NetStatus } from './types'
 import { attSummary, parseAtts } from './atts'
 import { PROVIDERS } from '../config'
 
@@ -316,13 +316,15 @@ export async function callAI(opts: {
   kimiApiKey?: string | null   // Kimi 官方密钥，用于 Kimi 原生联网
   describeImages?: (imgs: Attachment[], lang?: 'zh' | 'en' | '') => Promise<{ text: string; by: string }>
   onDelta?: (delta: string, all: string) => void
+  onNetStatus?: (s: NetStatus) => void   // 联网状态实时回调（搜索中/已联网/未搜到/后备…）
   signal: AbortSignal
   noSearch?: boolean        // 会议纪要这类"内部汇总"不需要联网，省一次搜索费用
   temperature?: number      // 传统温度（0~2），仅 temperature 型模型使用
   reasoningEffort?: string  // 思考强度（low/high/max），仅 DeepSeek effort 型使用
-}): Promise<{ content: string; usage: { pt: number; ct: number }; model: string; note: string }> {
+}): Promise<{ content: string; usage: { pt: number; ct: number }; model: string; note: string; netStatus: NetStatus }> {
   let { provider, model, messages } = opts
-  const { apiKey, baseUrl, availableModels, deepseekApiKey, kimiApiKey, onDelta, signal, noSearch, temperature, reasoningEffort } = opts
+  const { apiKey, baseUrl, availableModels, deepseekApiKey, kimiApiKey, onDelta, onNetStatus, signal, noSearch, temperature, reasoningEffort } = opts
+  let netStatus: NetStatus = ''
 
   /* 带图片时：能自己看图就用自己；不能看就借别家的眼睛转述成文字，绝不直接甩错误 */
   let note = ''
@@ -346,41 +348,103 @@ export async function callAI(opts: {
     }
   }
 
-  /* 始终联网：每次回答前先查实时资料注入系统提示；搜索失败也不静默，照样标注出来。
-     Kimi 用自家原生联网搜索（search_pro），其余各家用 DeepSeek 官方搜索代搜；
-     能联网就联网，实在联网失败也不阻塞回答。 */
+  /* ===== 联网：每家优先用自己的原生联网能力，失败/没搜到再回落 DeepSeek 后备 =====
+     DeepSeek → 官方 deepseek_web_search（原生）
+     Kimi     → 官方 search_pro（原生）
+     ChatGPT/Gemini/Claude → 尝试各自平台原生联网（当前中转站密钥不支持，会失败）
+                             → 自动回落 DeepSeek 后备搜索
+     每家状态独立：搜索中 / 已联网 / 未搜到 / 后备搜索 / 后备已补 / 后备失败 */
+  const setNet = (s: NetStatus) => { netStatus = s; onNetStatus && onNetStatus(s) }
+  const injectBlock = (title: string, results: any[]) => {
+    const bj = new Date(Date.now() + (new Date().getTimezoneOffset() + 480) * 60000)
+    const p2 = (n: number) => String(n).padStart(2, '0')
+    const ts = `${bj.getFullYear()}-${p2(bj.getMonth() + 1)}-${p2(bj.getDate())}`
+    const block = `\n\n【${ts} 实时联网搜索结果（北京时间 UTC+8）${title}——优先参考最近 12 个月内发布或更新的资料，较早资料仅作对照；引用时注明来源与发布日期；若某条结果明显过时，请说明】\n`
+      + results.map((r: any) => `• ${r.title}${r.site ? '（' + r.site + '）' : ''}${r.date ? ' ' + r.date : ''}\n  ${r.url}\n  ${r.summary || ''}`).join('\n')
+    messages = messages.slice()
+    const sysIdx = messages.findIndex(m => m.role === 'system')
+    if (sysIdx >= 0) messages[sysIdx] = { ...messages[sysIdx], content: messages[sysIdx].content + block }
+    else messages = [{ role: 'system', content: block.trim() }, ...messages]
+  }
+  const injectWarn = (text: string) => {
+    messages = messages.slice()
+    const sysIdx = messages.findIndex(m => m.role === 'system')
+    const warn = `\n\n【联网说明】${text}`
+    if (sysIdx >= 0) messages[sysIdx] = { ...messages[sysIdx], content: messages[sysIdx].content + warn }
+    else messages = [{ role: 'system', content: warn.trim() }, ...messages]
+  }
+
   {
-    let q = String(lastUserText(messages)).replace(/\s+/g, ' ').trim().slice(0, 100)
-    /* 只发了图、没写字时不做无意义的联网搜索 */
+    const q = String(lastUserText(messages)).replace(/\s+/g, ' ').trim().slice(0, 100)
     const shouldSearch = !noSearch && q && !/^（见(附件|图片)）$/.test(q)
-    /* Kimi 用官方直连 + 自己的搜索接口；其余家依赖 DeepSeek 密钥代搜 */
-    const isKimi = provider === 'kimi'
-    const searchKey = isKimi ? kimiApiKey : deepseekApiKey
-    if (shouldSearch && searchKey) {
-      try {
-        const results = isKimi
-          ? await kimiWebSearch(q, kimiApiKey!, baseUrl, signal)
-          : await deepseekWebSearch(q, deepseekApiKey!, signal)
-        if (results && results.length) {
-          const bj = new Date(Date.now() + (new Date().getTimezoneOffset() + 480) * 60000)
-          const p2 = (n: number) => String(n).padStart(2, '0')
-          const ts = `${bj.getFullYear()}-${p2(bj.getMonth() + 1)}-${p2(bj.getDate())}`
-          const src = isKimi ? '（Kimi 原生联网搜索）' : ''
-          const block = `\n\n【${ts} 实时联网搜索结果${src}（北京时间 UTC+8）——优先参考最近 12 个月内发布或更新的资料，较早资料仅作对照；引用时注明来源与发布日期；若某条结果明显过时，请说明】\n`
-            + results.map((r: any) => `• ${r.title}${r.site ? '（' + r.site + '）' : ''}${r.date ? ' ' + r.date : ''}\n  ${r.url}\n  ${r.summary || ''}`).join('\n')
-          messages = messages.slice()
-          const sysIdx = messages.findIndex(m => m.role === 'system')
-          if (sysIdx >= 0) messages[sysIdx] = { ...messages[sysIdx], content: messages[sysIdx].content + block }
-          else messages = [{ role: 'system', content: block.trim() }, ...messages]
+    if (shouldSearch) {
+      const isKimi = provider === 'kimi'
+      const isDeepseek = provider === 'deepseek'
+      const isNativeCandidate = isKimi || isDeepseek
+      const nativeKey = isKimi ? kimiApiKey : isDeepseek ? deepseekApiKey : null
+
+      if (nativeKey) {
+        /* 有自家密钥：优先原生联网 */
+        setNet('searching')
+        try {
+          const results = isKimi
+            ? await kimiWebSearch(q, nativeKey, baseUrl, signal)
+            : await deepseekWebSearch(q, nativeKey, signal)
+          if (results && results.length) {
+            injectBlock(isKimi ? '（Kimi 原生联网）' : '（DeepSeek 原生联网）', results)
+            setNet('connected')
+          } else {
+            /* 原生联网成功但没搜到结果 → 回落后备 */
+            setNet('fallback')
+            await tryFallback(q, deepseekApiKey, isDeepseek)
+          }
+        } catch {
+          /* 原生联网失败 → 回落后备（DeepSeek 原生失败则无后备，标记失败） */
+          if (isDeepseek) {
+            setNet('fallback_fail')
+            injectWarn('本次未能联网核实最新信息，请基于你的知识回答，并明确告知用户"本次未能联网核实最新信息"。')
+          } else {
+            setNet('fallback')
+            await tryFallback(q, deepseekApiKey, false)
+          }
         }
-      } catch {
-        /* 搜索失败：明确告知模型"未能联网"，避免它假装自己查到了最新资料 */
-        messages = messages.slice()
-        const sysIdx = messages.findIndex(m => m.role === 'system')
-        const warn = '\n\n【联网搜索失败】本次未能获取实时网络资料，请基于你的知识回答，并明确告知用户"本次未能联网核实最新信息"。'
-        if (sysIdx >= 0) messages[sysIdx] = { ...messages[sysIdx], content: messages[sysIdx].content + warn }
-        else messages = [{ role: 'system', content: warn.trim() }, ...messages]
+      } else if (!isNativeCandidate) {
+        /* ChatGPT/Gemini/Claude：中转站密钥，原生联网不可用 → 直接回落后备 */
+        setNet('fallback')
+        await tryFallback(q, deepseekApiKey, false)
+      } else {
+        /* DeepSeek/Kimi 但没配密钥：无联网能力，直接标记失败 */
+        setNet('fallback_fail')
+        injectWarn('本次未能联网核实最新信息，请基于你的知识回答，并明确告知用户"本次未能联网核实最新信息"。')
       }
+    }
+  }
+
+  /* 后备搜索：用 DeepSeek 官方搜索兜底（交给当前这家 AI 继续回答） */
+  async function tryFallback(q: string, dsKey: string | null | undefined, alreadyDeepseek: boolean) {
+    if (alreadyDeepseek) {
+      /* DeepSeek 本身就是后备数据源，它失败了就没有更底层的后备了 */
+      setNet('fallback_fail')
+      injectWarn('本次未能联网核实最新信息，请基于你的知识回答，并明确告知用户"本次未能联网核实最新信息"。')
+      return
+    }
+    if (!dsKey) {
+      setNet('fallback_fail')
+      injectWarn('本次未能联网核实最新信息，请基于你的知识回答，并明确告知用户"本次未能联网核实最新信息"。')
+      return
+    }
+    try {
+      const results = await deepseekWebSearch(q, dsKey, signal)
+      if (results && results.length) {
+        injectBlock('（DeepSeek 后备搜索）', results)
+        setNet('fallback_ok')
+      } else {
+        setNet('fallback_fail')
+        injectWarn('后备搜索也未获取到资料，请基于你的知识回答，并明确告知用户"本次未能联网核实最新信息"。')
+      }
+    } catch {
+      setNet('fallback_fail')
+      injectWarn('后备搜索失败，请基于你的知识回答，并明确告知用户"本次未能联网核实最新信息"。')
     }
   }
 
@@ -410,7 +474,7 @@ export async function callAI(opts: {
     }
   }
   const usage = r.usage || { pt: 0, ct: Math.round((r.content || '').length / 1.5) }
-  return { content: r.content, usage, model, note }
+  return { content: r.content, usage, model, note, netStatus }
 }
 
 function shortErr(e: any): string {
