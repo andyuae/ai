@@ -9,6 +9,8 @@ import type { AdminUserRow } from '../lib/admin'
 const state = store.state
 const keyInputs = ref<Record<string, string>>({})
 const baseInputs = ref<Record<string, string>>({})
+/* 左侧导航：当前激活的页面 */
+const activeTab = ref<'providers' | 'secretary' | 'usage' | 'users'>('providers')
 const usage = ref<UsageMatrix | null>(null)
 const usageLoading = ref(true)
 const usageErr = ref('')
@@ -296,63 +298,73 @@ function syncTempDrafts() {
 </script>
 
 <template>
-  <div class="settings-wrap">
-    <el-button text class="back-link" @click="store.setView('chat')">← 返回聊天</el-button>
+  <div class="settings-layout">
+    <!-- 左侧导航 -->
+    <aside class="settings-nav">
+      <el-button text class="back-link" @click="store.setView('chat')">← 返回聊天</el-button>
+      <div class="nav-item" :class="{ active: activeTab === 'providers' }" @click="activeTab = 'providers'">
+        <span class="nav-ico">🔑</span> AI 服务密钥配置
+      </div>
+      <div class="nav-item" :class="{ active: activeTab === 'secretary' }" @click="activeTab = 'secretary'">
+        <span class="nav-ico">👤</span> 小秘书设置
+      </div>
+      <div class="nav-item" :class="{ active: activeTab === 'usage' }" @click="activeTab = 'usage'">
+        <span class="nav-ico">📊</span> 用量统计
+      </div>
+      <div v-if="isAdmin" class="nav-item" :class="{ active: activeTab === 'users' }" @click="activeTab = 'users'">
+        <span class="nav-ico">👥</span> 用户管理
+      </div>
+    </aside>
 
+    <!-- 右侧内容 -->
+    <div class="settings-main">
     <!-- 密钥配置 -->
-    <div class="settings-card">
+    <div v-show="activeTab === 'providers'" class="settings-card">
       <div class="card-head">
         <div>
           <h2>AI 服务密钥配置</h2>
-          <div class="sub">填入各家的 API 密钥。密钥保存在云端数据库（仅你本人登录后可读取），网页上仅显示状态，不会回显内容。保存后可点「测试连通」一键验证密钥是否可用。</div>
+          <div class="sub">密钥保存在云端（仅你登录后可读），网页不显示明文。保存后可点「测试连通」验证。</div>
         </div>
         <el-button type="success" class="test-all-btn" :loading="state.testAllBusy" @click="store.testAllProviders()">
           {{ state.testAllBusy ? '测试中……' : '⚡ 一键测试全部' }}
         </el-button>
       </div>
       <div v-for="p in state.providers" :key="p.key" class="prov-block">
+        <!-- 头部一行：开关 + 名称 + 状态 + 模型chip + 温度 + 操作 -->
         <div class="prov-head">
-          <span class="api-name">{{ p.name }}<span v-if="p.oversea" class="muted small">（海外）</span></span>
-          <el-tag :type="p.configured ? 'success' : 'info'" size="small">{{ p.configured ? '已配置' : '未配置' }}</el-tag>
-          <span class="muted small">参与回答</span>
           <el-switch :model-value="p.enabled" :disabled="!p.configured"
             @change="(v: any) => store.toggleProvider(p.key, !!v)" />
+          <span class="api-name">{{ p.name }}<span v-if="p.oversea" class="muted small">（海外）</span></span>
+          <el-tag :type="p.configured ? 'success' : 'info'" size="small" effect="light">{{ p.configured ? '已配置' : '未配置' }}</el-tag>
         </div>
+        <!-- 密钥 + 地址两行 -->
         <div class="prov-row">
           <el-input v-model="keyInputs[p.key]" type="password" show-password
-            :placeholder="p.configured ? '输入新密钥可更换' : '粘贴 API 密钥'" />
-          <el-button type="primary" @click="saveKey(p.key)">保存密钥</el-button>
-          <el-button :disabled="!p.configured" :loading="state.testBusy[p.key]" @click="store.testProvider(p.key)">测试连通</el-button>
+            :placeholder="p.configured ? '输入新密钥可更换' : '粘贴 API 密钥'" size="small" />
+          <el-button size="small" type="primary" @click="saveKey(p.key)">保存密钥</el-button>
+          <el-button size="small" :disabled="!p.configured" :loading="state.testBusy[p.key]" @click="store.testProvider(p.key)">测试连通</el-button>
+        </div>
+        <div class="prov-row sub-row">
+          <el-input v-model="baseInputs[p.key]" size="small" placeholder="接口地址 https://..." />
+          <el-button size="small" @click="saveBase(p.key)">保存地址</el-button>
+          <el-button size="small" :disabled="!p.configured" :loading="state.modelBusy[p.key]" @click="store.fetchModelList(p.key)">拉取模型</el-button>
         </div>
         <div v-if="state.testResults[p.key]" class="test-result" :class="{ ok: state.testResults[p.key].startsWith('✅'), fail: state.testResults[p.key].startsWith('❌') }">
           {{ state.testResults[p.key] }}
         </div>
-        <div class="prov-row sub-row">
-          <span class="muted small">接口地址</span>
-          <el-input v-model="baseInputs[p.key]" size="small" placeholder="https://..." />
-          <el-button size="small" @click="saveBase(p.key)">保存地址</el-button>
-          <el-button size="small" :disabled="!p.configured" :loading="state.modelBusy[p.key]" @click="store.fetchModelList(p.key)">拉取模型列表</el-button>
-        </div>
-        <div class="muted small">（用中转站密钥时，请把地址改为中转站给的地址，再拉取真实可用模型）</div>
-        <!-- 模型勾选 + 热度：每个模型一行，勾选即用、热度内联 -->
+        <!-- 模型 + 温度：紧凑 chip 行 -->
         <div v-if="p.models.length" class="model-checks">
-          <div class="mc-title">
-            使用模型：<b>{{ (state.settings.selModels?.[p.key] || [p.models[0]])[0] }}</b>
-            <span class="muted small">（勾选即保存；{{ p.temp === 'effort' ? '思考强度' : '热度' }}每个模型单独设，空 = 默认）</span>
-          </div>
           <div v-for="m in p.models" :key="m" class="model-line">
             <el-checkbox :model-value="(state.settings.selModels?.[p.key] || [p.models[0]]).includes(m)"
               class="mc-item" @change="(v: any) => onModelToggle(p.key, m, v)">
               {{ p.modelLabel[m] || m }}
             </el-checkbox>
-            <!-- 思考强度（DeepSeek） -->
             <el-select v-if="p.temp === 'effort'" :model-value="tempVal(p.key, m)" size="small"
               style="width:150px" clearable placeholder="默认" @change="(v: any) => onTempChange(p.key, m, v)">
               <el-option label="low（轻思考）" value="low" />
               <el-option label="high（标准）" value="high" />
               <el-option label="max（深度思考）" value="max" />
             </el-select>
-            <!-- 温度（其他家） -->
             <div v-else-if="p.temp === 'temperature'" class="temp-slider">
               <el-slider v-model="tempDrafts[tempKey(p.key, m)]" size="small"
                 :min="0" :max="2" :step="0.1" style="flex:1; min-width:140px"
@@ -364,14 +376,14 @@ function syncTempDrafts() {
       </div>
     </div>
 
-    <!-- 小秘书（会议纪要）用哪家的模型 -->
-    <div class="settings-card">
-      <h2>小秘书（会议纪要）</h2>
+    <!-- 小秘书（会议纪要） -->
+    <div v-show="activeTab === 'secretary'" class="settings-card">
+      <h2>👤 小秘书设置</h2>
       <div class="sub">
         聊天页右下角的「小秘书」用它来汇总共识、标出分歧。只有你点「分析总结」时才调用一次，平时零成本。
         建议选便宜、长文能力强的模型（DeepSeek / Gemini Flash）。
       </div>
-      <div v-if="!secUsable.length" class="muted small">还没有配置任何密钥，先在上方保存至少一家的密钥。</div>
+      <div v-if="!secUsable.length" class="muted small">还没有配置任何密钥，先在「AI 服务密钥配置」里保存至少一家的密钥。</div>
       <div v-else class="sec-set">
         <label>服务商</label>
         <el-select v-model="secProvider" style="width:180px" @change="onSecProvider">
@@ -382,16 +394,17 @@ function syncTempDrafts() {
           <el-option v-for="m in secModels" :key="m"
             :label="(store.providerOf(secProvider)?.modelLabel || {})[m] || m" :value="m" />
         </el-select>
+        <el-button type="primary" @click="persistSecretary">保存设置</el-button>
       </div>
       <div class="muted small sec-set-hint">纪要按会话保存，随时可在「查看已总结」里切换第 1 次、第 2 次……</div>
     </div>
 
     <!-- 用量 -->
-    <div class="settings-card">
+    <div v-show="activeTab === 'usage'" class="settings-card">
       <div class="usage-head">
         <div>
-          <h2>用量统计</h2>
-          <div class="sub">按 API 返回的 token 估算费用（估算值，以各家账单为准）。单元格为「token 数 / 花费（元）」。只保留最近 {{ USAGE_KEEP_DAYS }} 天记录，更早的自动清理。</div>
+          <h2>📊 用量统计</h2>
+          <div class="sub">按 API 返回的 token 估算费用（估算值，以各家账单为准）。单元格为「token 数 / 花费（元）」。只保留最近 {{ USAGE_KEEP_DAYS }} 天记录。</div>
         </div>
         <div class="month-switch">
           <button class="m-btn" title="上一个月" @click="shiftMonth(-1)">‹</button>
@@ -430,10 +443,10 @@ function syncTempDrafts() {
     </div>
 
     <!-- 用户管理：仅超级管理员可见 -->
-    <div v-if="isAdmin" class="settings-card">
+    <div v-show="activeTab === 'users'" class="settings-card">
       <div class="card-head">
         <div>
-          <h2>用户管理 <el-tag size="small" type="warning" effect="plain">仅超级管理员</el-tag></h2>
+          <h2>👥 用户管理 <el-tag size="small" type="warning" effect="plain">仅超级管理员</el-tag></h2>
           <div class="sub">
             登录页已关闭自助注册，账号只能在这里开通。登录用的是「邮箱」——新建后把列表里的邮箱和初始密码告知对方；
             对方忘了密码就在这里点「重置密码」给他设新的，不想再留记录时点「清除」。
@@ -538,5 +551,6 @@ function syncTempDrafts() {
         <el-button type="primary" :loading="creating" @click="submitNewUser">创建账号</el-button>
       </template>
     </el-dialog>
+    </div>
   </div>
 </template>
