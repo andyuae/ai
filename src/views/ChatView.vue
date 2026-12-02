@@ -20,6 +20,35 @@ const boxRef = ref<HTMLElement>()
 const fileRef = ref<HTMLInputElement>()
 let streamFollow = true
 
+/* 气泡内就地编辑：记录正在编辑的消息 id 与编辑中的文本 */
+const editingMsgId = ref<number | null>(null)
+const editText = ref('')
+function startEdit(m: DbMessage) {
+  if (state.discussing) return
+  editingMsgId.value = m.id
+  editText.value = parseAtts(m.content).text || ''
+  nextTick(() => {
+    const ta = document.querySelector<HTMLTextAreaElement>('.bubble-edit textarea')
+    ta?.focus()
+    ta?.setSelectionRange(ta.value.length, ta.value.length)
+  })
+}
+function cancelEdit() {
+  editingMsgId.value = null
+  editText.value = ''
+}
+async function submitEdit() {
+  const id = editingMsgId.value
+  const txt = editText.value
+  if (id == null) return
+  editingMsgId.value = null
+  editText.value = ''
+  await store.editAndResend(id, txt)
+}
+function onEditEnter(e: KeyboardEvent) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitEdit() }
+}
+
 /* 分组渲染：用户消息独立气泡；连续的 assistant 消息合为一个并排分块网格 */
 interface RenderItem { kind: 'user' | 'grid'; msg?: DbMessage; msgs?: DbMessage[] }
 const renderList = computed<RenderItem[]>(() => {
@@ -195,11 +224,22 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
             <div class="avatar av-me">我</div>
             <div class="bubble-wrap">
               <div class="sender">我</div>
-              <div class="bubble" v-html="userBubbleHtml(item.msg!.content)"></div>
-              <div class="msg-actions">
-                <button class="act-btn" @click="copyUser(item.msg!, $event)">复制</button>
-                <button class="act-btn" :disabled="state.discussing" @click="store.editResend(item.msg!.content)">编辑重发</button>
+              <!-- 就地编辑态：气泡内变 textarea + 取消/保存并重新发送 -->
+              <div v-if="editingMsgId === item.msg!.id" class="bubble bubble-edit">
+                <textarea v-model="editText" rows="3" @keydown="onEditEnter"
+                  placeholder="编辑消息内容"></textarea>
+                <div class="edit-actions">
+                  <button class="act-btn" @click="cancelEdit">取消</button>
+                  <button class="act-btn primary" :disabled="state.discussing" @click="submitEdit">保存并重新发送</button>
+                </div>
               </div>
+              <template v-else>
+                <div class="bubble" v-html="userBubbleHtml(item.msg!.content)"></div>
+                <div class="msg-actions">
+                  <button class="act-btn" @click="copyUser(item.msg!, $event)">复制</button>
+                  <button class="act-btn" :disabled="state.discussing" @click="startEdit(item.msg!)">编辑重发</button>
+                </div>
+              </template>
             </div>
           </div>
 

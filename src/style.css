@@ -205,6 +205,21 @@ input, textarea, select, button, optgroup {
 .act-btn:hover, .act-btn.copied, .fast-copy:hover, .fast-copy.copied {
   border-color: var(--el-color-primary); color: var(--el-color-primary);
 }
+/* 气泡内就地编辑 */
+.bubble-edit { width: 100%; padding: 8px }
+.bubble-edit textarea {
+  width: 100%; min-width: 280px; min-height: 72px; resize: vertical;
+  border: 1px solid #cbd5e0; border-radius: 8px; padding: 8px 10px;
+  font-size: 14px; line-height: 1.6; color: #1f2d3d; font-family: inherit;
+  background: #fff; box-sizing: border-box; outline: none;
+}
+.bubble-edit textarea:focus { border-color: var(--el-color-primary); box-shadow: 0 0 0 2px rgba(64, 158, 255, .15) }
+.edit-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px }
+.act-btn.primary {
+  background: var(--el-color-primary); border-color: var(--el-color-primary); color: #fff;
+}
+.act-btn.primary:hover { background: #2f7fe0; border-color: #2f7fe0; color: #fff }
+.act-btn.primary:disabled { opacity: .5; cursor: not-allowed }
 /* 失败列的重试按钮：弱化成"可点一下"的辅助操作，不抢复制按钮的注意力 */
 .fast-copy.retry { margin-right: auto; color: #c0392b; border-color: #f0c9c5 }
 .fast-copy.retry:hover { color: #fff; background: #d64541; border-color: #d64541 }

@@ -1290,6 +1290,98 @@ function editResend(content: string) {
   state.attachments = (atts || []).slice()
 }
 
+/* 气泡内就地编辑后重新发送：修改这条用户消息文本，删掉它之后的旧回答，再让 5 家 AI 重新回答 */
+async function editAndResend(msgId: number, newText: string) {
+  const text = String(newText || '').trim()
+  if (!text) { ElMessage.warning('内容不能为空'); return }
+  if (state.discussing) return
+  if (state.currentConvId == null) return
+
+  /* 定位这条用户消息 */
+  const idx = state.currentMessages.findIndex(m => m.id === msgId)
+  if (idx < 0) return
+  const target = state.currentMessages[idx]
+  if (target.sender !== 'user') return
+
+  /* 保留原消息的附件（图片/文件），只替换正文 */
+  const { atts } = parseAtts(target.content)
+  const fullContent = serializeAtts(text, atts)
+
+  const participants = state.providers
+    .filter(p => p.configured && p.enabled)
+    .map(p => ({ provider: p.key, model: currentModelSel[p.key] || p.models[0] }))
+  if (!participants.length) { ElMessage.warning('没有可用的 AI：请先在设置页配置密钥并启用'); return }
+
+  state.discussing = true
+  state.stopFlag = false
+
+  try {
+    /* 1. 更新这条用户消息的内容（内存 + 落库） */
+    target.content = fullContent
+    await sb.from('messages').update({ content: fullContent }).eq('id', msgId)
+
+    /* 2. 删除它之后的所有旧回答（数据库 + 内存），它们基于旧文本已作废 */
+    const tailIds = state.currentMessages.slice(idx + 1).map(m => m.id)
+    if (tailIds.length) {
+      await sb.from('messages').delete().in('id', tailIds)
+      state.currentMessages = state.currentMessages.slice(0, idx + 1)
+    }
+
+    /* 3. 用「修改后消息 + 之前历史」重新发送给所有 AI */
+    const historySnapshot = state.currentMessages.slice()
+    state.liveCols = participants.map(p => ({ provider: p.provider, model: p.model, text: '', state: 'running' as const }))
+    aborters = participants.map(() => new AbortController())
+    const finished: DbMessage[] = []
+
+    await Promise.all(participants.map(async (p, i) => {
+      const col = state.liveCols[i]
+      try {
+        const { content, usage, model: usedModel, note } = await callOne(
+          { provider: p.provider, model: p.model },
+          historySnapshot, text, atts,
+          (_d, all) => { col.text = all },
+          aborters[i].signal
+        )
+        col.text = content
+        col.model = usedModel
+        if (note) col.note = note
+        col.state = 'done'
+        const id = await saveMessage({
+          conversation_id: state.currentConvId!, sender: 'assistant',
+          provider: p.provider, model: usedModel, content, tokens: usage.ct
+        })
+        finished.push({ id, conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: usedModel, content, tokens: usage.ct, status: 'done' })
+        logUsage(p.provider, usedModel, usage)
+      } catch (e: any) {
+        const aborted = e?.name === 'AbortError' || state.stopFlag
+        const raw = aborted ? '已停止' : (e?.message || String(e))
+        const msg = (!aborted && isSafetyBlock(raw))
+          ? raw + `\n\n提示：这是 ${providerOf(p.provider)?.name || p.provider} 上游的内容安全策略拦截，与你的密钥和网站代码无关。上游会累计「拒绝次数」，反复重试可能延长临时限制；建议换成同家其他模型，或过几小时再试。`
+          : raw
+        col.state = 'error'
+        col.error = msg
+        if (!aborted) {
+          try {
+            const id = await saveMessage({ conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: p.model, content: msg.slice(0, 800), status: 'error' })
+            finished.push({ id, conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: p.model, content: msg.slice(0, 800), tokens: 0, status: 'error' })
+          } catch { /* ignore */ }
+        }
+      }
+    }))
+
+    await sb.from('conversations').update({ status: state.stopFlag ? 'stopped' : 'completed', updated_at: new Date().toISOString() }).eq('id', state.currentConvId)
+    state.liveCols = []
+    finished.sort((a, b) => orderOf(a.provider || '') - orderOf(b.provider || ''))
+    state.currentMessages.push(...finished)
+    await loadConversations()
+  } catch (e: any) {
+    ElMessage.error('重新发送失败：' + (e?.message || e))
+  } finally {
+    aborters = []
+    state.discussing = false
+  }
+}
+
 /* ================= 供组件使用 ================= */
 const usableProviders = computed(() => state.providers.filter(p => p.configured && p.enabled))
 
@@ -1303,7 +1395,7 @@ export const store = {
   loadConversations, openConversation, deleteConversation, deleteCurrent, newDraft, exportCurrent,
   activateDraft, closeDraft,
   loadTrash, restoreConversation, purgeConversation,
-  send, stopAnswer, retryOne, addFiles, removeAttachment, editResend,
+  send, stopAnswer, retryOne, addFiles, removeAttachment, editResend, editAndResend,
   loadInsights, openInsightEditor, closeInsightEditor, draftInsight, saveInsight, deleteInsight,
   shareInsight, unshareInsight, loadSharedInsight,
   loadMinutes, toggleSecretaryMenu, closeSecretaryMenu, openSecretary, closeSecretary,
