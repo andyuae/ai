@@ -195,12 +195,15 @@ export function buildMessages(
     : lang === 'zh'
       ? '【回答语言】用中文回答——用户这条消息用的是中文（简体回简体，繁体回繁体）。若用户改用英文或其它语言提问，就跟着切换；不要因为参考材料是英文就改答英文。'
       : '【回答语言】用与用户这条消息相同的语言回答；Always answer in the same language the user used in their latest message.'
-  /* 当前时间锚点：让模型知道"今天"是几号几点，避免用过时（如 2024 年）的资料 */
-  const now = new Date()
-  const timeAnchor = `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}（星期${['日', '一', '二', '三', '四', '五', '六'][now.getDay()]}）`
+  /* 时间锚点（北京时间 UTC+8）：每次回答前注入，让 AI 知道"今天"是几号，避免用过时资料 */
+  const bj = new Date(Date.now() + (new Date().getTimezoneOffset() + 480) * 60000)
+  const pad2 = (n: number) => String(n).padStart(2, '0')
+  const todayBJ = `${bj.getFullYear()}-${pad2(bj.getMonth() + 1)}-${pad2(bj.getDate())}`
   const sys = `你是用户的 AI 助手 ${meta.name}（当前模型：${model}）。用户把同一条消息同时发给了多个 AI 助手，各 AI 彼此独立作答、互相看不到对方的回答。请独立、直接地回答用户，条理清晰。${langRule}若消息带有图片或文件附件，请结合附件内容回答（图片请先准确描述你看到的内容，再作分析）。
 
-【当前日期时间】现在是 ${timeAnchor}。凡是涉及"现在/今天/最近/最新/今年/目前"等信息的问题，请以这个时间为准，只采用该时间点之前可获得的、最新的资料；如果信息可能已经过时，请主动说明资料的时效性，不要拿明显过时的旧数据（比如更早年份的）冒充最新。`
+【时间锚点】当前日期：${todayBJ}（北京时间，UTC+8）。
+
+【资料时效要求】请优先参考最近 12 个月内发布或更新的资料；较早的资料仅用于对照参考。分析这些资料后，再回答我。凡是涉及"现在/今天/最近/最新/今年/目前"等信息的问题，请以上述日期为准，不要拿明显过时的旧数据冒充最新。`
   const msgs: ChatMsg[] = [{ role: 'system', content: sys }]
   const hist = history.slice(0, -1).slice(-30)
 
@@ -332,9 +335,10 @@ export async function callAI(opts: {
       try {
         const results = await deepseekWebSearch(q, deepseekApiKey, signal)
         if (results && results.length) {
-          const now = new Date()
-          const ts = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-          const block = `\n\n【${ts} 实时联网搜索结果（这是当前最新资料，请以它为准回答；引用时注明来源与发布日期；若某条结果明显过时，请说明）】\n`
+          const bj = new Date(Date.now() + (new Date().getTimezoneOffset() + 480) * 60000)
+          const p2 = (n: number) => String(n).padStart(2, '0')
+          const ts = `${bj.getFullYear()}-${p2(bj.getMonth() + 1)}-${p2(bj.getDate())}`
+          const block = `\n\n【${ts} 实时联网搜索结果（北京时间 UTC+8）——优先参考最近 12 个月内发布或更新的资料，较早资料仅作对照；引用时注明来源与发布日期；若某条结果明显过时，请说明】\n`
             + results.map((r: any) => `• ${r.title}${r.site ? '（' + r.site + '）' : ''}${r.date ? ' ' + r.date : ''}\n  ${r.url}\n  ${r.summary || ''}`).join('\n')
           messages = messages.slice()
           const sysIdx = messages.findIndex(m => m.role === 'system')
