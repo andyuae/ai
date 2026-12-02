@@ -88,12 +88,6 @@ function providerOf(key: string): ProviderState | undefined {
   return state.providers.find(p => p.key === key)
 }
 
-/* 读某个模型的「热度/思考强度」设置；没设置返回 undefined（用服务商默认） */
-export function tempOf(provider: string, model: string): string | number | undefined {
-  const v = state.settings.modelTemp?.[`${provider}:${model}`]
-  return v
-}
-
 /* 找一家"能看图"的 AI：给不支持视觉的模型转述图片内容（DeepSeek 这类纯文本模型靠它） */
 function pickVisionHelper(exclude: string) {
   for (const key of DISPLAY_ORDER) {
@@ -118,15 +112,6 @@ function callOne(
   onNetStatus?: (s: NetStatus) => void
 ) {
   const prov = providerOf(p.provider)!
-  /* 读该模型的热度/思考强度设置：按 provider 类型区分字段 */
-  const tempVal = tempOf(p.provider, p.model)
-  let temperature: number | undefined
-  let reasoningEffort: string | undefined
-  if (prov.temp === 'effort') {
-    reasoningEffort = typeof tempVal === 'string' ? tempVal : undefined
-  } else if (prov.temp === 'temperature') {
-    temperature = typeof tempVal === 'number' ? tempVal : undefined
-  }
   return callAI({
     provider: p.provider, model: p.model,
     messages: buildMessages(p.provider, p.model, history, text, atts),
@@ -134,7 +119,6 @@ function callOne(
     availableModels: prov.models,
     deepseekApiKey: (providerOf('deepseek') || {}).apiKey,
     kimiApiKey: (providerOf('kimi') || {}).apiKey,
-    temperature, reasoningEffort,
     /* 该服务没有可用的视觉模型（或直传图片失败）时，借别家的眼睛把图片转述成文字 */
     describeImages: async (imgs, lang) => {
       const helper = pickVisionHelper(p.provider)
@@ -193,8 +177,7 @@ async function loadConfigs() {
       modelLabel: relay && relay.length ? {} : meta.modelLabel,
       configured: !!row.api_key,
       enabled: row.enabled !== false,
-      apiKey: row.api_key || null,
-      temp: meta.temp
+      apiKey: row.api_key || null
     }
   })
   /* 固定展示顺序：ChatGPT → Gemini → DeepSeek → Kimi（成员芯片与回答分块都按此排列） */
@@ -859,20 +842,6 @@ async function setSelModels(key: string, checked: string[]) {
   }
 }
 
-/* 保存某个模型的「热度/思考强度」：值传空串/null = 恢复服务商默认 */
-async function saveModelTemp(provider: string, model: string, val: string | number | null) {
-  const map = { ...(state.settings.modelTemp || {}) }
-  const k = `${provider}:${model}`
-  if (val === null || val === '' || val === undefined) delete map[k]
-  else map[k] = val
-  state.settings.modelTemp = map
-  try {
-    await persistSettings()
-  } catch (e: any) {
-    ElMessage.error('热度设置保存失败：' + (e?.message || e))
-  }
-}
-
 export interface UsageCell { tokens: number; cost: number }
 export interface UsageRow {
   key: string; provider: string; model: string; label: string
@@ -1404,7 +1373,6 @@ export const store = {
   effBaseUrl, providerOf,
   enterApp, doLogin, logout, changePassword,
   saveProviderKey, saveBaseUrl, testProvider, fetchModelList, toggleProvider, setSelModels, loadUsage,
-  saveModelTemp, tempOf,
   testAllProviders,
   loadConversations, openConversation, deleteConversation, deleteCurrent, newDraft, exportCurrent,
   activateDraft, closeDraft,

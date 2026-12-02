@@ -73,17 +73,12 @@ export async function kimiWebSearch(query: string, apiKey: string, baseUrl: stri
 async function streamChatOnce(opts: {
   baseUrl: string; apiKey: string; model: string; messages: ChatMsg[]
   onDelta?: (delta: string, all: string) => void; signal: AbortSignal
-  temperature?: number; reasoningEffort?: string
 }) {
-  const { baseUrl, apiKey, model, messages, onDelta, signal, temperature, reasoningEffort } = opts
-  /* 采样/思考强度：只有显式传了才写进请求体，否则用服务商默认 */
-  const extra: Record<string, any> = {}
-  if (reasoningEffort) extra.reasoning_effort = reasoningEffort
-  if (temperature !== undefined) extra.temperature = temperature
+  const { baseUrl, apiKey, model, messages, onDelta, signal } = opts
   const res = await fetch(baseUrl + '/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-    body: JSON.stringify({ model, messages, stream: true, ...extra }),
+    body: JSON.stringify({ model, messages, stream: true }),
     signal
   })
   if (!res.ok) {
@@ -319,11 +314,9 @@ export async function callAI(opts: {
   onNetStatus?: (s: NetStatus) => void   // 联网状态实时回调（搜索中/已联网/未搜到/后备…）
   signal: AbortSignal
   noSearch?: boolean        // 会议纪要这类"内部汇总"不需要联网，省一次搜索费用
-  temperature?: number      // 传统温度（0~2），仅 temperature 型模型使用
-  reasoningEffort?: string  // 思考强度（low/high/max），仅 DeepSeek effort 型使用
 }): Promise<{ content: string; usage: { pt: number; ct: number }; model: string; note: string; netStatus: NetStatus }> {
   let { provider, model, messages } = opts
-  const { apiKey, baseUrl, availableModels, deepseekApiKey, kimiApiKey, onDelta, onNetStatus, signal, noSearch, temperature, reasoningEffort } = opts
+  const { apiKey, baseUrl, availableModels, deepseekApiKey, kimiApiKey, onDelta, onNetStatus, signal, noSearch } = opts
   let netStatus: NetStatus = ''
 
   /* 带图片时：能自己看图就用自己；不能看就借别家的眼睛转述成文字，绝不直接甩错误 */
@@ -448,7 +441,7 @@ export async function callAI(opts: {
     }
   }
 
-  const send = () => streamChatOnce({ baseUrl, apiKey, model, messages, onDelta, signal, temperature, reasoningEffort })
+  const send = () => streamChatOnce({ baseUrl, apiKey, model, messages, onDelta, signal })
   let r: Awaited<ReturnType<typeof send>>
   try {
     r = await send()

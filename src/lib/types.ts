@@ -39,8 +39,6 @@ export interface ProviderState {
   configured: boolean
   enabled: boolean
   apiKey: string | null
-  /** 采样/思考强度控件类型：'effort' | 'temperature' | 无 */
-  temp?: 'effort' | 'temperature'
 }
 
 export interface LiveCol {
@@ -67,9 +65,6 @@ export interface SettingsData {
   relayModels?: Record<string, string[]>
   selModels?: Record<string, string[]>   // 每家勾选的模型（第一个为发送时使用的模型）
   secretary?: SecretaryConf              // 小秘书用哪家的哪个模型做总结
-  /** 每个模型的热度/思考强度：key 为 `${provider}:${model}`，
-   *  值：'effort' 类型 → 'low'|'high'|'max'；'temperature' 类型 → number(0~2)。缺省 = 用服务商默认 */
-  modelTemp?: Record<string, string | number>
 }
 
 /* ===== 小秘书 · 会议纪要 ===== */
