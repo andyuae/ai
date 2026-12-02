@@ -74,6 +74,7 @@ onMounted(async () => {
   state.providers.forEach((p: any) => { baseInputs.value[p.key] = store.effBaseUrl(p.key) })
   initSecretary()
   loadAdminUsers()
+  syncTempDrafts()
 })
 
 /* ===== 用户管理（仅管理员）===== */
@@ -241,14 +242,26 @@ async function saveBase(key: string) {
   baseInputs.value[key] = store.effBaseUrl(key)
 }
 
-/* 勾选模型变更：整理顺序后交给 store 落库（第一个勾选的为聊天时使用的模型） */
-function onModelChange(key: string, checked: string[]) {
-  store.setSelModels(key, checked || [])
+/* 勾选/取消单个模型：基于当前已勾选列表 toggle 后落库 */
+function onModelToggle(key: string, model: string, checked: boolean) {
+  const cur = state.settings.selModels?.[key] || [state.providers.find((x: any) => x.key === key)?.models[0]]
+  let next = [...cur]
+  if (checked) {
+    if (!next.includes(model)) next.push(model)
+  } else {
+    next = next.filter((m: string) => m !== model)
+    if (!next.length) next = [model]  // 至少保留一个
+  }
+  store.setSelModels(key, next)
 }
 
 /* ===== 热度 / 思考强度 ===== */
+/* 滑条/下拉的实时载体：用 v-model 双向绑定，拖动即时反馈，@change 落库 */
+const tempDrafts = ref<Record<string, string | number>>({})
+
+function tempKey(provider: string, model: string) { return `${provider}:${model}` }
 function tempVal(provider: string, model: string): string | number | undefined {
-  return store.tempOf(provider, model)
+  return tempDrafts.value[tempKey(provider, model)]
 }
 /* 温度型：读数值（未设置返回默认 1.0，滑条仍可拖） */
 function numTemp(provider: string, model: string): number {
@@ -260,9 +273,25 @@ function tempLabel(provider: string, model: string): string {
   const v = tempVal(provider, model)
   return typeof v === 'number' ? v.toFixed(1) : '默认'
 }
-/* 变更即保存到数据库 */
+/* 变更即保存到数据库（滑条 @change / 下拉 @change 都走这里） */
 async function onTempChange(provider: string, model: string, v: string | number | null) {
+  const k = tempKey(provider, model)
+  if (v === null || v === '' || v === undefined) delete tempDrafts.value[k]
+  else tempDrafts.value[k] = v
   await store.saveModelTemp(provider, model, v)
+}
+/* 初始化：从 settings 读回已有设置；temperature 型缺省填 1.0（滑条需要有可显示的数字） */
+function syncTempDrafts() {
+  const m = { ...(state.settings.modelTemp || {}) }
+  state.providers.forEach((p: any) => {
+    if (p.temp === 'temperature') {
+      p.models.forEach((model: string) => {
+        const k = `${p.key}:${model}`
+        if (typeof m[k] !== 'number') m[k] = 1.0
+      })
+    }
+  })
+  tempDrafts.value = m
 }
 </script>
 
@@ -305,38 +334,30 @@ async function onTempChange(provider: string, model: string, v: string | number 
           <el-button size="small" :disabled="!p.configured" :loading="state.modelBusy[p.key]" @click="store.fetchModelList(p.key)">拉取模型列表</el-button>
         </div>
         <div class="muted small">（用中转站密钥时，请把地址改为中转站给的地址，再拉取真实可用模型）</div>
-        <!-- 模型勾选：第一个勾选的为聊天时使用的模型 -->
+        <!-- 模型勾选 + 热度：每个模型一行，勾选即用、热度内联 -->
         <div v-if="p.models.length" class="model-checks">
           <div class="mc-title">
             使用模型：<b>{{ (state.settings.selModels?.[p.key] || [p.models[0]])[0] }}</b>
-            <span class="muted small">（勾选即保存到数据库，聊天页直接生效）</span>
+            <span class="muted small">（勾选即保存；{{ p.temp === 'effort' ? '思考强度' : '热度' }}每个模型单独设，空 = 默认）</span>
           </div>
-          <el-checkbox-group :model-value="state.settings.selModels?.[p.key] || [p.models[0]]"
-            @change="(v: any) => onModelChange(p.key, v)">
-            <el-checkbox v-for="m in p.models" :key="m" :value="m" class="mc-item">
+          <div v-for="m in p.models" :key="m" class="model-line">
+            <el-checkbox :model-value="(state.settings.selModels?.[p.key] || [p.models[0]]).includes(m)"
+              class="mc-item" @change="(v: any) => onModelToggle(p.key, m, v)">
               {{ p.modelLabel[m] || m }}
             </el-checkbox>
-          </el-checkbox-group>
-          <!-- 热度/思考强度：按模型粒度保存 -->
-          <div v-if="p.temp" class="temp-checks">
-            <div class="mc-title muted small">
-              {{ p.temp === 'effort' ? '思考强度' : '热度（temperature）' }}
-              <span class="muted">（每个模型单独设置，空 = 用服务商默认）</span>
-            </div>
-            <div v-for="m in p.models" :key="'t' + m" class="temp-row">
-              <span class="temp-model">{{ p.modelLabel[m] || m }}</span>
-              <el-select v-if="p.temp === 'effort'" :model-value="tempVal(p.key, m)" size="small"
-                style="width:140px" clearable placeholder="默认"
-                @change="(v: any) => onTempChange(p.key, m, v)">
-                <el-option label="low（轻思考）" value="low" />
-                <el-option label="high（标准，默认）" value="high" />
-                <el-option label="max（深度思考）" value="max" />
-              </el-select>
-              <div v-else class="temp-slider">
-                <el-slider :model-value="numTemp(p.key, m)" size="small" :min="0" :max="2" :step="0.1"
-                  style="width:180px" @change="(v: any) => onTempChange(p.key, m, v)" />
-                <span class="temp-num">{{ tempLabel(p.key, m) }}</span>
-              </div>
+            <!-- 思考强度（DeepSeek） -->
+            <el-select v-if="p.temp === 'effort'" :model-value="tempVal(p.key, m)" size="small"
+              style="width:150px" clearable placeholder="默认" @change="(v: any) => onTempChange(p.key, m, v)">
+              <el-option label="low（轻思考）" value="low" />
+              <el-option label="high（标准）" value="high" />
+              <el-option label="max（深度思考）" value="max" />
+            </el-select>
+            <!-- 温度（其他家） -->
+            <div v-else-if="p.temp === 'temperature'" class="temp-slider">
+              <el-slider v-model="tempDrafts[tempKey(p.key, m)]" size="small"
+                :min="0" :max="2" :step="0.1" style="flex:1; min-width:140px"
+                @change="(v: any) => onTempChange(p.key, m, v)" />
+              <span class="temp-num">{{ tempLabel(p.key, m) }}</span>
             </div>
           </div>
         </div>
