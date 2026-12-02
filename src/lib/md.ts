@@ -1,5 +1,6 @@
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import katex from 'katex'
 
 /* AI 回答统一按 GFM 渲染：表格、标题、列表、加粗、代码块、链接都还原成网页样子。
    breaks:true —— 模型常把一句话用单个换行断开，按聊天习惯应当换行而不是并成一段。 */
@@ -7,6 +8,53 @@ marked.setOptions({ gfm: true, breaks: true })
 
 const CACHE_MAX = 120
 const cache = new Map<string, string>()
+
+/* ================= 数学公式（KaTeX） =================
+   先把 $$...$$（块级）和 $...$（行内）占位保护，避免 marked / repairEmphasis 把
+   公式里的 *（乘号）、_（下标）误当成强调。marked 处理完再还原成 KaTeX 渲染结果。
+   顺序很重要：公式占位必须在 repairEmphasis 之前。 */
+function protectMath(src: string, stash: string[]): string {
+  let text = src
+  /* 1) 先保护代码块/行内代码，里面的 $ 不是公式 */
+  text = text.replace(/```[\s\S]*?```|`[^`\n]*`/g, m => {
+    stash.push(m)
+    return `\u0001${stash.length - 1}\u0001`
+  })
+  /* 2) 块级公式 $$...$$（可跨行） */
+  text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_, inner: string) => {
+    stash.push(`$$${inner}$$`)
+    return `\u0002${stash.length - 1}\u0002`
+  })
+  /* 3) 行内公式 $...$（不跨行，避免误伤货币符号「$5 元」这类普通文本） */
+  text = text.replace(/\$([^\n$]+?)\$/g, (whole, inner: string) => {
+    /* 内容为空 / 纯空白 / 明显不是公式（如纯数字+空格）则还原为原文 */
+    const body = inner.trim()
+    if (!body || /^[\d\s.,，。]+$/.test(body)) return whole
+    stash.push(`$${inner}$`)
+    return `\u0003${stash.length - 1}\u0003`
+  })
+  return text
+}
+
+/* 把占位符还原为 KaTeX 渲染后的 HTML */
+function restoreMath(text: string, stash: string[]): string {
+  return text.replace(/[\u0001\u0002\u0003](\d+)[\u0001\u0002\u0003]/g, (_, i: string) => {
+    const raw = stash[+i]
+    if (raw === undefined) return ''
+    if (raw.startsWith('```') || raw.startsWith('`')) return raw  // 代码块原样还原
+    const isBlock = raw.startsWith('$$')
+    const expr = isBlock ? raw.slice(2, -2) : raw.slice(1, -1)
+    try {
+      return katex.renderToString(expr, {
+        displayMode: isBlock,
+        throwOnError: false,
+        strict: false
+      })
+    } catch {
+      return raw  // 渲染失败退回原文，不破坏排版
+    }
+  })
+}
 
 function escHtml(s: string) {
   return s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string))
@@ -97,15 +145,21 @@ export function mdToHtml(src: string): string {
   const hit = cache.get(text)
   if (hit !== undefined) return hit
 
+  /* 公式先占位保护（代码块里的 $ 也一并占位，但还原时按原样放回） */
+  const stash: string[] = []
+  const protectedText = protectMath(text, stash)
+
   let html = ''
   try {
-    html = marked.parse(repairEmphasis(text), { async: false }) as string
+    html = marked.parse(repairEmphasis(protectedText), { async: false }) as string
   } catch {
     html = escHtml(text).replace(/\n/g, '<br>')
   }
   /* AI 输出属于不可信内容：先净化，再统一给外链加新窗口打开 */
   html = DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, ADD_ATTR: ['target', 'rel'] })
   html = html.replace(/<a\s/gi, '<a target="_blank" rel="noopener noreferrer" ')
+  /* 还原公式占位符 → KaTeX 渲染结果 */
+  html = restoreMath(html, stash)
   html = decorateTables(html)
 
   if (cache.size >= CACHE_MAX) cache.clear()

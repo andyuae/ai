@@ -330,6 +330,10 @@ input, textarea, select, button, optgroup {
 .md a { color: var(--el-color-primary); text-decoration: none; word-break: break-all }
 .md a:hover { text-decoration: underline }
 .md img { max-width: 100%; border-radius: 8px }
+/* 数学公式（KaTeX）：块级公式居中、可横向滚动；行内公式自然融入文字 */
+.md .katex-display { margin: .7em 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0 }
+.md .katex-display > .katex { white-space: nowrap }
+.md .katex { font-size: 1.06em }
 /* 宽屏（放大查看）里的表格：正常表格排版 */
 .md-table-wrap { max-width: 100%; margin: .6em 0; overflow-x: auto }
 .md table { border-collapse: collapse; font-size: .92em; width: 100% }
