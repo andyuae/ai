@@ -1095,9 +1095,17 @@ function stopAnswer() {
 }
 let aborters: AbortController[] = []
 
-async function logUsage(provider: string, model: string, usage: { pt: number; ct: number }) {
+/* 估算一次调用的费用（人民币）与总 token 数 */
+function usageCost(provider: string, usage: { pt: number; ct: number }) {
   const price = (PROVIDERS[provider] || {}).price || { in: 0, out: 0 }
-  const cost = (usage.pt * price.in + usage.ct * price.out) / 1e6
+  return (usage.pt * price.in + usage.ct * price.out) / 1e6
+}
+function usageTokens(usage: { pt: number; ct: number }) {
+  return usage.pt + usage.ct
+}
+
+async function logUsage(provider: string, model: string, usage: { pt: number; ct: number }) {
+  const cost = usageCost(provider, usage)
   try {
     await sb.from('usage_logs').insert({
       user_id: state.user.id, provider, model,
@@ -1182,11 +1190,13 @@ async function send() {
         col.model = usedModel
         if (note) col.note = note
         col.state = 'done'
+        col.cost = usageCost(p.provider, usage)
+        col.tokens = usageTokens(usage)
         const id = await saveMessage({
           conversation_id: state.currentConvId!, sender: 'assistant',
-          provider: p.provider, model: usedModel, content, tokens: usage.ct
+          provider: p.provider, model: usedModel, content, tokens: usageTokens(usage)
         })
-        finished.push({ id, conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: usedModel, content, tokens: usage.ct, status: 'done', netStatus })
+        finished.push({ id, conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: usedModel, content, tokens: usageTokens(usage), cost: usageCost(p.provider, usage), status: 'done', netStatus })
         logUsage(p.provider, usedModel, usage)
       } catch (e: any) {
         const aborted = e?.name === 'AbortError' || state.stopFlag
@@ -1253,9 +1263,10 @@ async function retryOne(m: DbMessage) {
     m.content = r.content
     m.status = 'done'
     m.model = r.model
-    m.tokens = r.usage.ct
+    m.tokens = usageTokens(r.usage)
+    m.cost = usageCost(m.provider, r.usage)
     try {
-      await sb.from('messages').update({ content: r.content, status: 'done', model: r.model, tokens: r.usage.ct }).eq('id', m.id)
+      await sb.from('messages').update({ content: r.content, status: 'done', model: r.model, tokens: usageTokens(r.usage) }).eq('id', m.id)
     } catch { /* 落库失败不影响本次展示 */ }
     logUsage(m.provider, r.model, r.usage)
     ElMessage.success(`${prov.name} 重试成功`)
@@ -1351,9 +1362,9 @@ async function editAndResend(msgId: number, newText: string) {
         col.state = 'done'
         const id = await saveMessage({
           conversation_id: state.currentConvId!, sender: 'assistant',
-          provider: p.provider, model: usedModel, content, tokens: usage.ct
+          provider: p.provider, model: usedModel, content, tokens: usageTokens(usage)
         })
-        finished.push({ id, conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: usedModel, content, tokens: usage.ct, status: 'done', netStatus })
+        finished.push({ id, conversation_id: state.currentConvId!, sender: 'assistant', provider: p.provider, model: usedModel, content, tokens: usageTokens(usage), cost: usageCost(p.provider, usage), status: 'done', netStatus })
         logUsage(p.provider, usedModel, usage)
       } catch (e: any) {
         const aborted = e?.name === 'AbortError' || state.stopFlag

@@ -92,6 +92,13 @@ function netClass(s?: string) {
   return 'net-ing'
 }
 
+/* 状态栏：token 千分位 + 费用（人民币） */
+function tokenLabel(n?: number) { return n ? Number(n).toLocaleString('en-US') : '' }
+function costLabel(c?: number) {
+  if (c == null) return ''
+  return '¥' + (c < 0.01 ? c.toFixed(3) : c.toFixed(2))
+}
+
 /* 自动跟随滚动 */
 async function followScroll(force = false) {
   if (!streamFollow && !force) return
@@ -273,11 +280,19 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
                 <div v-else class="md" v-html="mdToHtml(m.content)"></div>
               </div>
               <div class="fast-foot">
-                <span v-if="netLabel(m.netStatus)" class="net-status" :class="netClass(m.netStatus)">网 {{ netLabel(m.netStatus) }}</span>
-                <button class="fast-copy" @click="copyAi(m.content, $event)">复制</button>
-                <button v-if="m.status === 'error' && !state.discussing && !isSafetyBlock(m.content)" class="fast-copy retry"
-                  title="只重试这一家" @click="store.retryOne(m)">重试</button>
-                <span v-else-if="m.status === 'error' && isSafetyBlock(m.content)" class="retry-hint">重试无意义</span>
+                <span class="foot-left">
+                  <span v-if="m.status === 'done'" class="done-mark"><i class="done-dot"></i>已完成</span>
+                  <span v-else-if="m.status === 'error'" class="err-mark">{{ isSafetyBlock(m.content) ? '已被拦截' : '调用失败' }}</span>
+                  <span v-if="m.status === 'done' && netLabel(m.netStatus)" class="foot-net" :class="netClass(m.netStatus)">• 网{{ netLabel(m.netStatus) }}</span>
+                  <span v-else-if="m.status === 'done'" class="foot-net dim">• 有已回答</span>
+                </span>
+                <span class="foot-right">
+                  <span v-if="m.status === 'done' && m.tokens" class="foot-meta">{{ tokenLabel(m.tokens) }} tokens<span v-if="m.cost != null"> · {{ costLabel(m.cost) }}</span></span>
+                  <button class="fast-copy" @click="copyAi(m.content, $event)">复制</button>
+                  <button v-if="m.status === 'error' && !state.discussing && !isSafetyBlock(m.content)" class="fast-copy retry"
+                    title="只重试这一家" @click="store.retryOne(m)">重试</button>
+                  <span v-else-if="m.status === 'error' && isSafetyBlock(m.content)" class="retry-hint">重试无意义</span>
+                </span>
               </div>
             </div>
           </div>
@@ -301,8 +316,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
               <span v-else class="typing"><i></i><i></i><i></i></span>
             </div>
             <div class="fast-foot">
-              <span v-if="netLabel(c.netStatus)" class="net-status" :class="netClass(c.netStatus)">网 {{ netLabel(c.netStatus) }}</span>
-              <button class="fast-copy" @click="copyAi(c.text, $event)">复制</button>
+              <span class="foot-left">
+                <span v-if="c.state === 'done'" class="done-mark"><i class="done-dot"></i>已完成</span>
+                <span v-else-if="c.state === 'error'" class="err-mark">调用失败</span>
+                <span v-else class="running-mark"><i class="run-dot"></i>回答中</span>
+                <span v-if="c.state === 'done' && netLabel(c.netStatus)" class="foot-net" :class="netClass(c.netStatus)">• 网{{ netLabel(c.netStatus) }}</span>
+                <span v-else-if="c.state === 'done'" class="foot-net dim">• 有已回答</span>
+              </span>
+              <span class="foot-right">
+                <span v-if="c.state === 'done' && c.tokens" class="foot-meta">{{ tokenLabel(c.tokens) }} tokens<span v-if="c.cost != null"> · {{ costLabel(c.cost) }}</span></span>
+                <button class="fast-copy" @click="copyAi(c.text, $event)">复制</button>
+              </span>
             </div>
           </div>
         </div>

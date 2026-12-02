@@ -221,9 +221,9 @@ input, textarea, select, button, optgroup {
 .act-btn.primary:hover { background: #2f7fe0; border-color: #2f7fe0; color: #fff }
 .act-btn.primary:disabled { opacity: .5; cursor: not-allowed }
 /* 失败列的重试按钮：弱化成"可点一下"的辅助操作，不抢复制按钮的注意力 */
-.fast-copy.retry { margin-right: auto; color: #c0392b; border-color: #f0c9c5 }
+.fast-copy.retry { color: #c0392b; border-color: #f0c9c5 }
 .fast-copy.retry:hover { color: #fff; background: #d64541; border-color: #d64541 }
-.retry-hint { margin-right: auto; font-size: 11.5px; color: #b0b7c3 }
+.retry-hint { font-size: 11.5px; color: #b0b7c3 }
 
 /* AI 并排分块：grid-auto-flow:column 强制同一行并排，绝不折行 */
 .fast-grid {
@@ -369,8 +369,20 @@ input, textarea, select, button, optgroup {
 .zoom-body { white-space: normal }
 .zoom-md { font-size: 15px; line-height: 1.85 }
 .zoom-md table { font-size: .88em }
-.fast-foot { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 9px; border-top: 1px solid #eef1f6 }
-/* 联网状态栏（每家 AI 卡片底部独立显示） */
+.fast-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding-top: 9px; border-top: 1px solid #eef1f6; gap: 8px }
+/* 底部状态栏：左（完成态/联网态） 右（token·费用 + 复制）两端对齐 */
+.foot-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0 }
+.foot-right { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0 }
+.done-mark { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: #18a05e; white-space: nowrap }
+.done-dot { width: 6px; height: 6px; border-radius: 50%; background: #18a05e; display: inline-block }
+.err-mark { font-size: 11.5px; color: #d64541; white-space: nowrap }
+.running-mark { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: #8a97a8; white-space: nowrap }
+.run-dot { width: 6px; height: 6px; border-radius: 50%; background: #8a97a8; display: inline-block; animation: blink 1.2s ease-in-out infinite }
+@keyframes blink { 0%, 100% { opacity: 1 } 50% { opacity: .25 } }
+.foot-net { font-size: 11.5px; white-space: nowrap }
+.foot-net.dim { color: #8a97a8 }
+.foot-meta { font-size: 11.5px; color: #a8b0bd; font-variant-numeric: tabular-nums; white-space: nowrap }
+/* 联网状态（沿用原色点语义） */
 .net-status { margin-right: auto; font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px }
 .net-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
 .net-ing { color: #8a97a8 }
