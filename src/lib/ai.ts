@@ -35,7 +35,7 @@ export function pickVisionModel(provider: string, current: string, available?: s
   return guessed || ''
 }
 
-/* ================= DeepSeek 官方搜索接口（四家统一联网数据源，¥0.005/次） ================= */
+/* ================= DeepSeek 官方搜索接口（其余各家统一联网数据源，¥0.005/次） ================= */
 export async function deepseekWebSearch(query: string, apiKey: string, signal?: AbortSignal) {
   const res = await fetch('https://api.deepseek.com/v1/tools/search', {
     method: 'POST',
@@ -47,6 +47,25 @@ export async function deepseekWebSearch(query: string, apiKey: string, signal?: 
   const data = await res.json()
   return (data.results || []).map((r: any) => ({
     title: r.title, url: r.url, summary: r.summary, date: r.date, site: r.site_name
+  }))
+}
+
+/* ================= Kimi 官方原生联网搜索（联网搜索 Pro，按次计费） =================
+   用 Kimi 自家的 /v1/tools/search_pro 接口，返回结构化正文片段。
+   这样 Kimi 用的是它自己的联网能力，而不是被统一代搜。 */
+export async function kimiWebSearch(query: string, apiKey: string, baseUrl: string, signal?: AbortSignal) {
+  const res = await fetch((baseUrl || 'https://api.moonshot.cn/v1') + '/tools/search_pro', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
+    body: JSON.stringify({ text_query: String(query).slice(0, 200) }),
+    signal
+  })
+  if (!res.ok) throw new Error('Kimi 搜索接口错误 HTTP ' + res.status)
+  const data = await res.json()
+  return (data.search_results || []).map((r: any) => ({
+    title: r.title || '', url: r.url || '', date: r.date || '',
+    site: r.site_name || (r.authority || ''),
+    summary: (r.snippet || '').slice(0, 400)
   }))
 }
 
@@ -294,6 +313,7 @@ export async function callAI(opts: {
   apiKey: string; baseUrl: string
   availableModels?: string[]
   deepseekApiKey?: string | null
+  kimiApiKey?: string | null   // Kimi 官方密钥，用于 Kimi 原生联网
   describeImages?: (imgs: Attachment[], lang?: 'zh' | 'en' | '') => Promise<{ text: string; by: string }>
   onDelta?: (delta: string, all: string) => void
   signal: AbortSignal
@@ -302,7 +322,7 @@ export async function callAI(opts: {
   reasoningEffort?: string  // 思考强度（low/high/max），仅 DeepSeek effort 型使用
 }): Promise<{ content: string; usage: { pt: number; ct: number }; model: string; note: string }> {
   let { provider, model, messages } = opts
-  const { apiKey, baseUrl, availableModels, deepseekApiKey, onDelta, signal, noSearch, temperature, reasoningEffort } = opts
+  const { apiKey, baseUrl, availableModels, deepseekApiKey, kimiApiKey, onDelta, signal, noSearch, temperature, reasoningEffort } = opts
 
   /* 带图片时：能自己看图就用自己；不能看就借别家的眼睛转述成文字，绝不直接甩错误 */
   let note = ''
@@ -326,19 +346,27 @@ export async function callAI(opts: {
     }
   }
 
-  /* 始终联网：每次回答前先查实时资料注入系统提示；搜索失败也不静默，照样标注出来 */
+  /* 始终联网：每次回答前先查实时资料注入系统提示；搜索失败也不静默，照样标注出来。
+     Kimi 用自家原生联网搜索（search_pro），其余各家用 DeepSeek 官方搜索代搜；
+     能联网就联网，实在联网失败也不阻塞回答。 */
   {
     let q = String(lastUserText(messages)).replace(/\s+/g, ' ').trim().slice(0, 100)
     /* 只发了图、没写字时不做无意义的联网搜索 */
     const shouldSearch = !noSearch && q && !/^（见(附件|图片)）$/.test(q)
-    if (shouldSearch && deepseekApiKey) {
+    /* Kimi 用官方直连 + 自己的搜索接口；其余家依赖 DeepSeek 密钥代搜 */
+    const isKimi = provider === 'kimi'
+    const searchKey = isKimi ? kimiApiKey : deepseekApiKey
+    if (shouldSearch && searchKey) {
       try {
-        const results = await deepseekWebSearch(q, deepseekApiKey, signal)
+        const results = isKimi
+          ? await kimiWebSearch(q, kimiApiKey!, baseUrl, signal)
+          : await deepseekWebSearch(q, deepseekApiKey!, signal)
         if (results && results.length) {
           const bj = new Date(Date.now() + (new Date().getTimezoneOffset() + 480) * 60000)
           const p2 = (n: number) => String(n).padStart(2, '0')
           const ts = `${bj.getFullYear()}-${p2(bj.getMonth() + 1)}-${p2(bj.getDate())}`
-          const block = `\n\n【${ts} 实时联网搜索结果（北京时间 UTC+8）——优先参考最近 12 个月内发布或更新的资料，较早资料仅作对照；引用时注明来源与发布日期；若某条结果明显过时，请说明】\n`
+          const src = isKimi ? '（Kimi 原生联网搜索）' : ''
+          const block = `\n\n【${ts} 实时联网搜索结果${src}（北京时间 UTC+8）——优先参考最近 12 个月内发布或更新的资料，较早资料仅作对照；引用时注明来源与发布日期；若某条结果明显过时，请说明】\n`
             + results.map((r: any) => `• ${r.title}${r.site ? '（' + r.site + '）' : ''}${r.date ? ' ' + r.date : ''}\n  ${r.url}\n  ${r.summary || ''}`).join('\n')
           messages = messages.slice()
           const sysIdx = messages.findIndex(m => m.role === 'system')

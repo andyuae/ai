@@ -132,6 +132,7 @@ function callOne(
     apiKey: prov.apiKey!, baseUrl: effBaseUrl(p.provider),
     availableModels: prov.models,
     deepseekApiKey: (providerOf('deepseek') || {}).apiKey,
+    kimiApiKey: (providerOf('kimi') || {}).apiKey,
     temperature, reasoningEffort,
     /* 该服务没有可用的视觉模型（或直传图片失败）时，借别家的眼睛把图片转述成文字 */
     describeImages: async (imgs, lang) => {
